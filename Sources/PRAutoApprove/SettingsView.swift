@@ -92,11 +92,13 @@ struct SettingsView: View {
                                add: Validation.add(branch:to:))
                     Section {
                         TextField("Review body", text: $model.fields.reviewBody, axis: .vertical)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
                             .lineLimit(2...4)
                     } header: {
                         Text("Review body")
                     } footer: {
-                        Text("The comment on each approval.").foregroundStyle(.secondary)
+                        Text("The comment on each approval.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .formStyle(.grouped)
@@ -136,8 +138,10 @@ struct ListEditor: View {
                 .onDeleteCommand(perform: remove)
                 .accessibilityLabel(title)
             HStack(spacing: 6) {
-                TextField(placeholder, text: $model.input)
+                // A grouped Form lays a plain TextField out as label and value, with no room for the field.
+                TextField(placeholder, text: $model.input, prompt: Text(placeholder))
                     .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
                     .onSubmit(addInput)
                 Button("Add", systemImage: "plus", action: addInput)
                     .labelStyle(.iconOnly)
@@ -156,7 +160,7 @@ struct ListEditor: View {
         } header: {
             Text(title)
         } footer: {
-            Text(help).foregroundStyle(.secondary)
+            Text(help).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

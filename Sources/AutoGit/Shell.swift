@@ -4,25 +4,27 @@ import Foundation
 
 enum Shell {
     /// Runs a program off the main thread and collects its output.
+    /// No `waitUntilExit`: on a pool thread with no run loop it can miss the exit and never return (seen 2026-12-07).
     static func run(_ path: String, _ args: [String], env: [String: String]? = nil) async throws -> CommandResult {
-        try await Task.detached {
-            let p = Process()
-            p.executableURL = URL(filePath: path)
-            p.arguments = args
-            if let env { p.environment = env }
-            let out = Pipe(), err = Pipe()
-            p.standardOutput = out
-            p.standardError = err
-            try p.run()
-            // Read both pipes at the same time: a full stderr pipe would block the child otherwise.
-            let errHandle = err.fileHandleForReading
-            let errTask = Task.detached { errHandle.readDataToEndOfFile() }
-            let o = out.fileHandleForReading.readDataToEndOfFile()
-            let e = await errTask.value
-            p.waitUntilExit()
-            return CommandResult(status: p.terminationStatus, out: String(decoding: o, as: UTF8.self),
-                                 err: String(decoding: e, as: UTF8.self))
-        }.value
+        let p = Process()
+        p.executableURL = URL(filePath: path)
+        p.arguments = args
+        if let env { p.environment = env }
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        // The stream keeps the status when the child exits before the await below.
+        let (exit, exited) = AsyncStream.makeStream(of: Int32.self)
+        p.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
+        try p.run()
+        // Read both pipes at the same time: a full pipe would block the child otherwise.
+        let outHandle = out.fileHandleForReading, errHandle = err.fileHandleForReading
+        let outTask = Task.detached { outHandle.readDataToEndOfFile() }
+        let errTask = Task.detached { errHandle.readDataToEndOfFile() }
+        let o = await outTask.value, e = await errTask.value
+        var status: Int32 = -1
+        for await s in exit { status = s }
+        return CommandResult(status: status, out: String(decoding: o, as: UTF8.self), err: String(decoding: e, as: UTF8.self))
     }
 }
 
@@ -39,6 +41,8 @@ enum Paths {
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static let config = home.appending(path: ".config/auto-git/config.json")
     static let log = home.appending(path: "Library/Logs/auto-git.log")
+    static let store = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appending(path: "Auto Git/auto-git.sqlite")
     static let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appending(path: "com.henryqw.auto-git/my-prs.json")
 }

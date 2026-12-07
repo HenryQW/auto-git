@@ -27,6 +27,7 @@ make test
 | App settings | `defaults read com.henryqw.auto-git` |
 | Config (sections `approve`, `merge`) | `~/.config/auto-git/config.json` |
 | Pass log | `~/Library/Logs/auto-git.log` |
+| Action record (SQLite, table `actions`) | `~/Library/Application Support/Auto Git/auto-git.sqlite` |
 | My PRs cache | `~/Library/Caches/com.henryqw.auto-git/my-prs.json` |
 | Started state, last pass | `defaults read com.henryqw.auto-git` |
 

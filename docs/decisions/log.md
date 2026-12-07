@@ -43,3 +43,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 ## D9: My PRs speed
 
 - Measured 2026-12-07: before, each refresh ran `gh auth status`, `gh api user` and the search API (about 2 s, spinner until done). Now one `viewer.pullRequests` query with the account in it; `gh auth status` only after a failure; the last list shows at once from memory or the cache file. The query takes about 1.6 to 2 s; `mergeStateStatus` costs about 0.5 s of it.
+
+## D10: Record each action at once, in SQLite and the log
+
+- Problem (2026-12-07): a pass approved 17 PRs and then hung in `Process.waitUntilExit` after `gh` exited. The pass wrote the log only at its end, so nothing recorded the approvals.
+- Choice: `Shell.run` waits on `terminationHandler`, not `waitUntilExit`. Each action goes to a SQLite table (system `SQLite3`, WAL, no package) and the text log as soon as it finishes. The menu summary still reads the log (lines keep the pass stamp). Dry runs add rows with `dry_run` 1, so a check can see them.

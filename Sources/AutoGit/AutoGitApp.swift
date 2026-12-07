@@ -94,32 +94,41 @@ final class AppModel {
         UserDefaults.standard.set(started, forKey: Self.lastKey)
         prs.apply(f, config: config)
         guard let snap = f.snapshot, let gh = f.gh else {
-            appendLog([f.error ?? f.state.flatMap(Self.problemText) ?? "unknown error"].map { "error \($0)" }, at: started)
+            let text = f.error ?? f.state.flatMap(Self.problemText) ?? "unknown error"
+            record(ActionRecord(at: Date(), passStarted: started, kind: .error, repo: nil, number: nil, url: nil,
+                                ok: false, detail: text, dryRun: false, source: "app"), line: "error \(text)")
             return
         }
-        var lines: [String] = []
+        var merged = false
+        // Each action goes to the record as soon as it is done, so a crash or quit mid-pass loses none.
         for action in Pass.plan(snap, config: config) {
+            var err: String?
             switch action {
-            case .approve(let pr):
-                let err = await GitHub.write(gh, Pass.approveArguments(pr, body: config.approve.reviewBody))
-                lines.append(err.map { "error \(pr.url): \($0)" } ?? action.line(done: true))
-            case .merge(let pr, let args):
-                let err = await GitHub.write(gh, args)
-                lines.append(err.map { "error \(pr.url): \($0)" } ?? action.line(done: true))
-            case .skip:
-                lines.append(action.line(done: true))
+            case .approve(let pr): err = await GitHub.write(gh, Pass.approveArguments(pr, body: config.approve.reviewBody))
+            case .merge(_, let args): err = await GitHub.write(gh, args)
+            case .skip: break
             }
+            let r = action.record(error: err, at: Date(), passStarted: started, dryRun: false, source: "app")
+            record(r, line: err.map { "error \(r.url ?? ""): \($0)" } ?? action.line(done: true))
+            if case .merge = action, err == nil { merged = true }
         }
-        appendLog(lines, at: started)
-        if lines.contains(where: { $0.hasPrefix("merged ") }) { await prs.refresh() }
+        if merged { await prs.refresh() }
     }
 
     static func problemText(_ s: GitHubState) -> String? { s.menuWarning }
 
-    private func appendLog(_ lines: [String], at date: Date) {
-        guard !lines.isEmpty else { return }
-        let stamp = Pass.stamp(date)
-        let text = lines.map { "\(stamp) \($0)\n" }.joined()
+    @ObservationIgnored private var store: ActionStore?
+
+    /// Writes one action to the SQLite record and one line to the text log. The line keeps the pass stamp,
+    /// so the menu summary groups the lines of one pass.
+    private func record(_ r: ActionRecord, line: String) {
+        do {
+            if store == nil { store = try ActionStore(path: Paths.store) }
+            try store?.insert(r)
+        } catch {
+            showAlert("Cannot Write the Record", "\(Paths.store.path): \(error.localizedDescription)")
+        }
+        let text = "\(Pass.stamp(r.passStarted)) \(line)\n"
         do {
             if !FileManager.default.fileExists(atPath: Paths.log.path) {
                 try Data().write(to: Paths.log)

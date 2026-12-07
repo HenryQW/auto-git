@@ -21,12 +21,22 @@ final class DryRunModel {
                 showAlert("Dry Run Failed", f.error ?? f.state?.menuWarning ?? "Unknown error.")
                 return
             }
-            let stamp = Pass.stamp(Date())
+            let started = Date()
+            let stamp = Pass.stamp(started)
             let off = { (who: String) -> String in
                 let isOff = who == "merge" ? !config.merge.enabled : !config.approve.enabled
                 return isOff ? " [function off]" : ""
             }
-            let text = Pass.plan(snap, config: config, includeOff: true).map { action -> String in
+            let plan = Pass.plan(snap, config: config, includeOff: true)
+            do {
+                let store = try ActionStore(path: Paths.store)
+                for action in plan {
+                    try store.insert(action.record(error: nil, at: Date(), passStarted: started, dryRun: true, source: "app"))
+                }
+            } catch {
+                showAlert("Cannot Write the Record", "\(Paths.store.path): \(error.localizedDescription)")
+            }
+            let text = plan.map { action -> String in
                 let who: String = switch action {
                 case .merge: "merge"
                 case .approve: "approve"

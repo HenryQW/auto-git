@@ -26,6 +26,7 @@ Rules:
 - **JOB-3** (user) Run Now runs one live pass while started. Dry Run runs one pass with no writes and shows the lines; `AutoGit --dry-run` prints them.
 - **JOB-4** (user) The menu shows "Running, next pass in N min" or "Stopped", and the last pass time and counts from `~/Library/Logs/auto-git.log` (one ISO UTC stamp a pass, then approved, would approve, merged, would merge, skip or error).
 - **JOB-5** (user) Open at login is a Settings switch (`SMAppService.mainApp`).
+- **JOB-6** (user) Each action (approve, merge, skip, error) is recorded the moment it finishes: one row in `~/Library/Application Support/Auto Git/auto-git.sqlite` (table `actions`, D10) and one line in the log. Dry runs add rows with `dry_run` 1 and no log line.
 
 ## MRG: Auto merge
 

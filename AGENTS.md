@@ -47,7 +47,8 @@ Code: `Sources/AutoGitCore` (models, storage, rules; no UI imports), `Sources/Au
 
 ## Rules for changes
 
-- Local commits on `main` only; no remote, never push. One concern per commit.
+- Public repo `github.com/HenryQW/auto-git`. Commit on `main`, run `make test`, then push `main`. Never force-push. One concern per commit.
+- Public means no private data: no employer or customer names, colleague logins, internal team keys or Linear workspaces, in files or commit messages. Use placeholders (`acme`, `alice`, `ABC-1`). `make test` runs `make check-private`, which reads the private terms from the user's config and `~/.config/auto-git/private-words`.
 - Smallest change that follows the existing code; match comment density and naming.
 - Read `DESIGN.md` before a UI change. A specific rule (size, control, label) is a requirement line in `docs/requirements.md`, added in the same commit as the change. Change `DESIGN.md` only when the design language changes.
 - Native SwiftUI and AppKit components with default styling first. No custom fonts, colours or backgrounds.
@@ -72,4 +73,4 @@ Code: `Sources/AutoGitCore` (models, storage, rules; no UI imports), `Sources/Au
 
 ## Never
 
-`git push`; sudo; launchctl; clicking Start or Run Now, or any live pass (it approves and merges real PRs; only the user starts it); checks use Dry Run or `AutoGit --dry-run`; keychain changes; system settings changes; deleting outside the repo.
+`git push --force`; sudo; launchctl; clicking Start or Run Now, or any live pass (it approves and merges real PRs; only the user starts it); checks use Dry Run or `AutoGit --dry-run`; keychain changes; system settings changes; deleting outside the repo.

@@ -1,4 +1,4 @@
-.PHONY: build test clean cert app dev-app run-dev install-app run-app
+.PHONY: build test check-private clean cert app dev-app run-dev install-app run-app
 
 APP_NAME := Auto Git
 APP_ID := com.henryqw.auto-git
@@ -15,8 +15,13 @@ build:
 	swift build -c release
 
 # Command Line Tools: swift test does not find the Swift Testing macros without this plugin path.
-test:
+test: check-private
 	swift test -Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS)
+
+# The repo is public: no private term from the user's config (or ~/.config/auto-git/private-words) in files or commits.
+check-private:
+	Scripts/check-private-test.sh
+	python3 -I Scripts/check-private.py
 
 clean:
 	swift package clean

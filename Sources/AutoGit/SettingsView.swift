@@ -88,99 +88,18 @@ struct SettingsView: View {
     }
 
     @Bindable var model: SettingsModel
+    /// One of `Page.settings`.
+    let page: Page
 
-    /// The current settings form as one page of the Auto Git window (D15); slice 2 splits it into pages.
+    /// One Settings page of the Auto Git window (D15), and under it Save and Revert while a change is not saved.
     var body: some View {
         VStack(spacing: 0) {
             if let error = model.loadError {
                 ContentUnavailableView("Cannot Read Settings", systemImage: "exclamationmark.triangle", description: Text(error))
                     .frame(maxHeight: .infinity)
             } else {
-                Form {
-                    Section("Schedule") {
-                        Stepper(value: $model.fields.intervalMinutes, in: 1...1440) {
-                            Text("Pass every \(model.fields.intervalMinutes) min")
-                            Text("While Auto Git is started, a pass runs the functions that are on.")
-                        }
-                        Toggle(isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) })) {
-                            Text("Open at login")
-                            Text("Passes run only while Auto Git is open.")
-                        }
-                    }
-                    Section("Auto approve") {
-                        Toggle(isOn: $model.fields.approve.enabled) {
-                            Text("Approve teammates' PRs")
-                            Text("Each pass approves open PRs from the authors that pass the rules.")
-                        }
-                        Toggle(isOn: $model.fields.approve.skipDrafts) {
-                            Text("Skip drafts")
-                            Text("Draft PRs are never approved.")
-                        }
-                        Toggle(isOn: $model.fields.approve.requireCIGreen) {
-                            Text("Require green CI")
-                            Text("Approve only when every check passed.")
-                        }
-                        Toggle(isOn: $model.fields.approve.approveWithoutChecks) {
-                            Text("Approve PRs with no checks")
-                            Text("With green CI required, a PR that has no checks counts as green.")
-                        }
-                        .disabled(!model.fields.approve.requireCIGreen)
-                        TextField("Review body", text: $model.fields.approve.reviewBody, prompt: Text("Comment on each approval"), axis: .vertical)
-                            .lineLimit(1...3)
-                    }
-                    ListEditor(title: "Approve: authors", help: "Approve open PRs from these GitHub users.",
-                               placeholder: "GitHub login", items: $model.fields.approve.authors, model: model.authors,
-                               add: Validation.add(login:to:))
-                    ListEditor(title: "Approve: owners", help: "Only PRs in repositories of these organizations. Empty means all.",
-                               placeholder: "Organization", items: $model.fields.approve.owners, model: model.owners,
-                               add: Validation.add(login:to:))
-                    ListEditor(title: "Approve: excluded base branches", help: "PRs into these branches are never approved.",
-                               placeholder: "Branch name", items: $model.fields.approve.excludeBases, model: model.bases,
-                               add: Validation.add(branch:to:))
-                    Section("Auto merge") {
-                        Toggle(isOn: $model.fields.merge.enabled) {
-                            Text("Merge my PRs")
-                            Text("Merge when not a draft, CI is green, approvals are met, the merge state is clean and no review thread is open.")
-                        }
-                        Toggle(isOn: $model.fields.merge.allowWithoutChecks) {
-                            Text("Merge PRs with no checks")
-                            Text("Off: a PR without checks is not green.")
-                        }
-                        TextField("Required label", text: $model.fields.merge.requireLabel, prompt: Text("None"))
-                        Toggle(isOn: $model.fields.merge.deleteBranch) {
-                            Text("Delete the branch after a merge")
-                            Text("Off keeps the branch.")
-                        }
-                    }
-                    ListEditor(title: "Merge: base branches", help: "Merge only PRs into these branches.",
-                               placeholder: "Branch name", items: $model.fields.merge.bases, model: model.mergeBases,
-                               add: Validation.add(branch:to:),
-                               warning: Self.mergeBasesNote(model.fields.merge.bases),
-                               warningIsRisk: model.fields.merge.bases.contains(where: MergeSettings.protectedBases.contains))
-                    Section {
-                        TextField("Workspace", text: $model.fields.linearWorkspace)
-                    } header: {
-                        Text("Linear")
-                    } footer: {
-                        Text("My PRs links Linear keys to linear.app/<workspace>/issue/<key>. Empty: no keys show.")
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ListEditor(title: "Linear team keys", help: "When not empty, My PRs links only keys of these teams.",
-                               placeholder: "Team key", items: $model.fields.linearTeamKeys, model: model.teams,
-                               add: Validation.add(teamKey:to:))
-                }
-                .formStyle(.grouped)
-                .textSelection(.disabled)
-                HStack {
-                    Spacer()
-                    Button("Revert") { model.revert() }.disabled(!model.isDirty)
-                    Button("Save") { model.save() }
-                        .keyboardShortcut("s")
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!model.isDirty)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                form.id(page)
+                if model.isDirty { saveBar }
             }
         }
         .navigationTitle("Settings")
@@ -188,9 +107,151 @@ struct SettingsView: View {
         .navigationSubtitle("~/.config/auto-git/config.json")
         .onAppear { model.load() }
     }
+
+    private var form: some View {
+        Form {
+            // The page title and one line on what the page is for, as the page header (Rounds).
+            Section {} header: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(page.title).font(.system(size: 20, weight: .semibold)).tracking(-0.4).foregroundStyle(.primary)
+                    Text(summary).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            switch page {
+            case .general: general
+            case .autoApprove: approve
+            case .autoMerge: merge
+            case .linear: linear
+            case .myPRs, .dryRun, .activity: EmptyView()
+            }
+        }
+        .formStyle(.grouped)
+        // Labels and values are not text to copy; a grouped Form makes LabeledContent values selectable.
+        .textSelection(.disabled)
+    }
+
+    private var summary: String {
+        switch page {
+        case .general: "How often a pass runs, and how Auto Git starts."
+        case .autoApprove: "Approves your teammates' PRs that pass the rules."
+        case .autoMerge: "Merges your own PRs when every condition holds."
+        case .linear: "Links the Linear keys in My PRs to their issues."
+        case .myPRs, .dryRun, .activity: ""
+        }
+    }
+
+    /// Shows only while a change is not saved. Open at login is not in it: it applies at once.
+    private var saveBar: some View {
+        HStack(spacing: 8) {
+            Text("Changes are not saved.").font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Button("Revert") { model.revert() }
+                .help("Go back to the saved settings")
+            Button("Save") { model.save() }
+                .keyboardShortcut("s")
+                .buttonStyle(.borderedProminent)
+                .help("Write the settings to ~/.config/auto-git/config.json")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder private var general: some View {
+        Section {
+            LabeledContent {
+                // Any value typed in the field, or 1 min steps with the arrows; kept inside the range.
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    TextField("Minutes between passes",
+                              value: Binding(get: { model.fields.intervalMinutes },
+                                             set: { model.fields.intervalMinutes = min(max($0, 1), 1440) }),
+                              format: .number.grouping(.never))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .frame(width: 48)
+                    Text("min")
+                    Stepper("Minutes between passes", value: $model.fields.intervalMinutes, in: 1...1440).labelsHidden()
+                }
+            } label: {
+                described("Pass every", "While started, a pass runs the functions that are on.")
+            }
+            Toggle(isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) })) {
+                described("Open at login", "Passes run only while Auto Git is open.")
+            }
+        }
+    }
+
+    @ViewBuilder private var approve: some View {
+        Section {
+            Toggle(isOn: $model.fields.approve.enabled) {
+                described("Approve teammates' PRs", "Each pass approves open PRs from the authors below.")
+            }
+        }
+        Section {
+            Toggle(isOn: $model.fields.approve.skipDrafts) {
+                described("Skip drafts", "Draft PRs are never approved.")
+            }
+            Toggle(isOn: $model.fields.approve.requireCIGreen) {
+                described("Require green CI", "Approve only when every check passed.")
+            }
+            Toggle(isOn: $model.fields.approve.approveWithoutChecks) {
+                described("Approve PRs with no checks", "With green CI required, no checks counts as green.")
+            }
+            .disabled(!model.fields.approve.requireCIGreen)
+            TextField(text: $model.fields.approve.reviewBody, prompt: Text("None"), axis: .vertical) {
+                described("Review body", "A comment on each approval.")
+            }
+            .lineLimit(1...3)
+        }
+        ListEditor(title: "Authors", help: "Approve open PRs from these GitHub users.",
+                   placeholder: "GitHub login", items: $model.fields.approve.authors, model: model.authors,
+                   add: Validation.add(login:to:))
+        ListEditor(title: "Owners", help: "Only PRs in repos of these organizations. Empty: all.",
+                   placeholder: "Organization", items: $model.fields.approve.owners, model: model.owners,
+                   add: Validation.add(login:to:))
+        ListEditor(title: "Excluded base branches", help: "PRs into these branches are never approved.",
+                   placeholder: "Branch name", items: $model.fields.approve.excludeBases, model: model.bases,
+                   add: Validation.add(branch:to:))
+    }
+
+    @ViewBuilder private var merge: some View {
+        Section {
+            Toggle(isOn: $model.fields.merge.enabled) {
+                described("Merge my PRs", "Not a draft, CI green, approved, clean, no open thread.")
+            }
+            .help("Merge when not a draft, CI is green, approvals are met, the merge state is clean and no review thread is open.")
+        }
+        Section {
+            Toggle(isOn: $model.fields.merge.allowWithoutChecks) {
+                described("Merge PRs with no checks", "Off: a PR without checks is not green.")
+            }
+            TextField(text: $model.fields.merge.requireLabel, prompt: Text("None")) {
+                described("Required label", "Merge only PRs with this label.")
+            }
+            Toggle(isOn: $model.fields.merge.deleteBranch) {
+                described("Delete the branch", "After a merge. Off keeps the branch.")
+            }
+        }
+        ListEditor(title: "Base branches", help: "Merge only PRs into these branches.",
+                   placeholder: "Branch name", items: $model.fields.merge.bases, model: model.mergeBases,
+                   add: Validation.add(branch:to:),
+                   warning: Self.mergeBasesNote(model.fields.merge.bases),
+                   warningIsRisk: model.fields.merge.bases.contains(where: MergeSettings.protectedBases.contains))
+    }
+
+    @ViewBuilder private var linear: some View {
+        Section {
+            TextField(text: $model.fields.linearWorkspace, prompt: Text("None")) {
+                described("Workspace", "Keys link to linear.app/<workspace>. Empty: no keys show.")
+            }
+        }
+        ListEditor(title: "Team keys", help: "Only keys of these teams link. Empty: all teams.",
+                   placeholder: "Team key", items: $model.fields.linearTeamKeys, model: model.teams,
+                   add: Validation.add(teamKey:to:))
+    }
 }
 
-/// A list of strings with a text field to add one and the standard + and - buttons.
+/// A list of strings under its name and explanation, with a text field to add one and the standard + and - buttons.
 struct ListEditor: View {
     let title: String
     let help: String
@@ -204,6 +265,7 @@ struct ListEditor: View {
 
     var body: some View {
         Section {
+            described(title, help)
             List(items, id: \.self, selection: $model.selection) { Text($0) }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
                 .frame(height: 96)
@@ -234,10 +296,6 @@ struct ListEditor: View {
                     .foregroundStyle(.red)
                     .font(.callout)
             }
-        } header: {
-            Text(title)
-        } footer: {
-            Text(help).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -255,4 +313,19 @@ struct ListEditor: View {
         items.removeAll { model.selection.contains($0) }
         model.selection = []
     }
+}
+
+extension View {
+    /// The label column of every Settings page: one maximum width, so labels and controls read as two columns.
+    func labelColumn() -> some View { frame(maxWidth: 240, alignment: .leading) }
+}
+
+/// A setting's name and, under it in the secondary colour, what it does. The same maximum width on every row keeps the
+/// labels one column and the controls another.
+@MainActor func described(_ title: String, _ explanation: String) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+        Text(explanation).font(.callout).foregroundStyle(.secondary)
+    }
+    .labelColumn()
 }

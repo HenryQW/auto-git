@@ -9,7 +9,7 @@ One run of the functions that are on: one GitHub query, then the approvals and m
 _Avoid_: job, run
 
 **Function**:
-Auto approve or auto merge; each has its own section in config.json and in Settings, with an enabled switch.
+Auto approve or auto merge; each has its own section in config.json and its own Settings page, with an enabled switch.
 
 **Started / Stopped**:
 Started means passes run every interval while the app is open; Stopped means no pass runs.

@@ -260,11 +260,11 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { model.show(.settings, openWindow) }.keyboardShortcut(",")
+            Button("Settings…") { model.show(.general, openWindow) }.keyboardShortcut(",")
         }
         CommandGroup(before: .sidebar) {
             ForEach(Page.lists) { page in
-                Button(page.title) { model.show(page, openWindow) }.keyboardShortcut(page.key)
+                Button(page.title) { model.show(page, openWindow) }.keyboardShortcut(page.key.map { KeyboardShortcut($0) })
             }
             Divider()
         }
@@ -300,7 +300,7 @@ struct MenuContent: View {
         item("My PRs: \(model.prs.menuText)", Page.myPRs.symbol) { model.show(.myPRs, openWindow) }
         item("Activity", Page.activity.symbol) { model.show(.activity, openWindow) }
         Divider()
-        item("Settings…", "gearshape") { model.show(.settings, openWindow) }
+        item("Settings…", "gearshape") { model.show(.general, openWindow) }
             .keyboardShortcut(",")
         Divider()
         item("Quit Auto Git", "power") { NSApp.terminate(nil) }.keyboardShortcut("q")

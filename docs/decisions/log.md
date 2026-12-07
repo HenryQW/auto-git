@@ -94,3 +94,12 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - The log line parser (`LogLine`) is gone: Dry Run no longer shows log lines, and nothing else read them. The pass counts keep their own kind (`PassSummary.Kind`).
   - Demo mode now exists (it replaces D4): screenshots must not show real data. Its record is a new file in the temp folder, made at each launch through the app's own store and pass code; `GitHub.fetch` and `GitHub.write` return placeholder data or a refusal, so no `gh` runs.
 
+## D17: Window slice 2 choices
+
+- Question (2026-12-08): what the plan for D15 (`docs/plans/ui-window.md`, slice 2) did not settle, found while building it.
+- Choice:
+  - The toolbar of every Settings page keeps the title "Settings" and the path of `config.json`; the page header names the page. The toolbar keeps the same items on every page (D16), and `toolbar(removing: .title)` needs macOS 15.
+  - One save bar for all four pages: Save writes every unsaved change, whatever page it is on, so the bar shows on each Settings page while any change is not saved. It says "Changes are not saved." and no count: a count needs a field-by-field diff that nothing else uses.
+  - A list setting (authors, owners, branches, team keys) shows its name and explanation as the first row of its group, above the list, in place of a section header and footer.
+  - Pass every is a number field with a stepper, as in Rounds: 1 min steps to 1440 are slow with arrows only. The value stays in 1 to 1440.
+  - The demo scenes of the Settings pages are `general`, `auto-approve`, `auto-merge` and `linear`; `settings` is gone. A scene opens General through Settings… and then selects its page in the sidebar.

@@ -18,7 +18,10 @@ Done 2026-12-08. Choices the plan did not settle: D16. Requirements: WIN, LST, D
 - Menu: no colour on items; one Start or Stop item whose title changes; the PR count once; items open pages (My PRs, Dry Run runs and opens Dry Run, Activity in place of Open Log, Settings).
 - Tests: the mapping from each data source to row sections and marks, in `AutoGitCore`.
 
-## Slice 2: Settings pages (one commit)
+## Slice 2: Settings pages (one commit): done
+
+Done 2026-12-08. Choices the plan did not settle: D17. Requirements: SET-1, SET-4, SET-5, WIN-1, WIN-3, WIN-4.
+
 
 - Sidebar Settings pages General (Schedule, Open at login), Auto Approve, Auto Merge, Linear, each with a 20 pt semibold title and one callout line. Labels share one width; each row has its one-line explanation.
 - Save and Revert show only while a change is unsaved (Command-S). Open at login applies at once.

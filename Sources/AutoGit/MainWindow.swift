@@ -5,18 +5,26 @@ import SwiftUI
 
 /// A page of the Auto Git window's sidebar. The raw value is the `--demo-scene` name.
 enum Page: String, CaseIterable, Identifiable {
-    case myPRs = "my-prs", dryRun = "dry-run", activity, settings
+    case myPRs = "my-prs", dryRun = "dry-run", activity
+    case general, autoApprove = "auto-approve", autoMerge = "auto-merge", linear
 
     var id: Self { self }
     /// The list pages, in sidebar order; the View menu opens them with Command-1 to Command-3.
     static let lists: [Page] = [.myPRs, .dryRun, .activity]
+    /// The Settings pages, in sidebar order; Settings… (Command-comma) opens General.
+    static let settings: [Page] = [.general, .autoApprove, .autoMerge, .linear]
+
+    var isSetting: Bool { Self.settings.contains(self) }
 
     var title: String {
         switch self {
         case .myPRs: "My PRs"
         case .dryRun: "Dry Run"
         case .activity: "Activity"
-        case .settings: "All Settings"
+        case .general: "General"
+        case .autoApprove: "Auto Approve"
+        case .autoMerge: "Auto Merge"
+        case .linear: "Linear"
         }
     }
 
@@ -25,16 +33,21 @@ enum Page: String, CaseIterable, Identifiable {
         case .myPRs: "arrow.triangle.pull"
         case .dryRun: "eye"
         case .activity: "clock"
-        case .settings: "gearshape"
+        case .general: "gearshape"
+        case .autoApprove: "checkmark.circle"
+        case .autoMerge: "arrow.triangle.merge"
+        case .linear: "ticket"
         }
     }
 
-    var key: KeyEquivalent {
+    /// The Command key that opens the page; nil for the Settings pages that only the sidebar opens.
+    var key: KeyEquivalent? {
         switch self {
         case .myPRs: "1"
         case .dryRun: "2"
         case .activity: "3"
-        case .settings: ","
+        case .general: ","
+        case .autoApprove, .autoMerge, .linear: nil
         }
     }
 }
@@ -69,18 +82,22 @@ struct MainView: View {
                     }
                 }
                 Section("Settings") {
-                    Label(Page.settings.title, systemImage: Page.settings.symbol).tag(Page.settings)
+                    ForEach(Page.settings) { page in
+                        Label(page.title, systemImage: page.symbol).tag(page)
+                    }
                 }
             }
             .safeAreaInset(edge: .top, spacing: 8) { header }
             .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { reportBug; Signature() } }
             .navigationSplitViewColumnWidth(230)
         } detail: {
-            switch window.page ?? .myPRs {
+            let page = window.page ?? .myPRs
+            switch page {
             case .myPRs: MyPRsPage(model: model.prs, list: window.myPRs)
             case .dryRun: DryRunPage(model: model.dryRun, list: window.dryRun)
             case .activity: ActivityPage(model: model.activity, list: window.activity)
-            case .settings: SettingsView(model: model.settings)
+            // One branch for every Settings page, so a change of page keeps the view and its save bar.
+            case .general, .autoApprove, .autoMerge, .linear: SettingsView(model: model.settings, page: page)
             }
         }
         .frame(minWidth: 600, minHeight: 360)

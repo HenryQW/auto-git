@@ -4,7 +4,8 @@ import AutoGitCore
 /// Demo mode, for screenshots and UI checks with no user and no real data. `--demo` shows fixed placeholder data (owner
 /// acme; alice is the user, bob and carol are teammates), runs no `gh`, writes nothing to GitHub, and reads or saves no
 /// real data or settings: the record is a new placeholder file in the temp folder, and config.json is not read.
-/// `--demo-scene <my-prs|dry-run|activity|settings>` opens the Auto Git window on that page after launch; it stays open.
+/// `--demo-scene <my-prs|dry-run|activity|general|auto-approve|auto-merge|linear>` opens the Auto Git window on that page
+/// after launch; it stays open.
 /// `--demo-appearance light|dark` sets the appearance (`-AppleInterfaceStyle Light` does not override a dark system).
 enum Demo {
     static let isOn = CommandLine.arguments.contains("--demo")
@@ -82,7 +83,8 @@ enum Demo {
                  + skips)
     }
 
-    /// After launch: opens the scene's page through the same menu command as the user (View menu, or Settings…).
+    /// After launch: opens the scene's page through the same menu command as the user (View menu, or Settings…, which
+    /// opens General; the sidebar then selects the other Settings pages).
     @MainActor static func start(_ model: AppModel) {
         guard isOn else { return }
         switch argument("--demo-appearance") {
@@ -94,11 +96,13 @@ enum Demo {
         if page == .dryRun { model.dryRun.run() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             MainActor.assumeIsolated {
-                guard let (menu, index) = menuItem(page == .settings ? "," : String(page.key.character), in: NSApp.mainMenu) else {
+                guard let key = page.isSetting ? Page.general.key : page.key,
+                      let (menu, index) = menuItem(String(key.character), in: NSApp.mainMenu) else {
                     showAlert("Demo Scene Not Opened", "No menu item opens \(scene).")
                     return
                 }
                 menu.performActionForItem(at: index)
+                model.window.page = page
             }
         }
     }

@@ -209,8 +209,11 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
     ])
     #expect(try store.openPRs() == [a2])
 
-    // The app merged a: the next fetch no longer lists it, and it does not become left.
+    // The app merged a. A fetch that started before the merge still lists it: a stays merged, with no reopen.
     try store.markMerged(repo: "acme/api", number: 1, at: t3)
+    #expect(try store.savePRs([a2], at: t3).isEmpty)
+    #expect(try store.openPRs().isEmpty)
+    // The next fetch no longer lists it, and it does not become left.
     #expect(try store.savePRs([], at: t3).isEmpty)
     // b opens again.
     #expect(try store.savePRs([b], at: t4) == [PREvent(repo: "acme/web", number: 2, at: t4, field: .state, old: "left", new: "open")])

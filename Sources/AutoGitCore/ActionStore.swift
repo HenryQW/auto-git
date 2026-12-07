@@ -301,6 +301,8 @@ public final class ActionStore {
             for pr in prs {
                 let key = PRKey(repo: pr.repo, number: pr.number)
                 if let old = stored.removeValue(forKey: key) {
+                    // GitHub cannot reopen a merged PR: a fetch that started before the merge still lists it.
+                    if old.state == "merged" { continue }
                     if old.state != "open" { event(key, .state, old.state, "open") }
                     for ((field, before), (_, after)) in zip(old.tracked, Self.tracked(pr)) where before != after {
                         event(key, field, before, after)

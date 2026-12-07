@@ -166,12 +166,15 @@ final class AppModel {
             case .skip: break
             }
             let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
-            store.write { try $0.insert(r) }
             log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
+            // No approve or merge runs without its record: a failed write (alerted) stops the pass.
+            guard store.write({ try $0.insert(r) }) != nil else { return "cannot write the record" }
             refreshSummary()
             if case .merge(let pr, _) = action, err == nil {
                 merged = true
-                store.write { try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) }
+                guard store.write({ try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) }) != nil else {
+                    return "cannot write the record"
+                }
             }
         }
         if merged { await prs.refresh() }

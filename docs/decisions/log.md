@@ -48,3 +48,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Problem (2026-12-07): a pass approved 17 PRs and then hung in `Process.waitUntilExit` after `gh` exited. The pass wrote the log only at its end, so nothing recorded the approvals.
 - Choice: `Shell.run` waits on `terminationHandler`, not `waitUntilExit`. Each action goes to a SQLite table (system `SQLite3`, WAL, no package) and the text log as soon as it finishes. The menu summary still reads the log (lines keep the pass stamp). Dry runs add rows with `dry_run` 1, so a check can see them.
+
+## D11: The menu summary reads SQLite
+
+- Question: keep the "Last pass" menu line on the text log, or read the SQLite record (D10)?
+- Choice: SQLite. The summary counts the rows of the latest live pass (`dry_run` 0, greatest `pass_started`), so dry runs and backfilled rows of older passes do not change it. The text log stays for people to read (Open Log), and the app no longer parses it.

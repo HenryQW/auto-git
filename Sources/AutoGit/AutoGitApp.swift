@@ -22,7 +22,9 @@ final class AppModel {
     private(set) var isOn = UserDefaults.standard.bool(forKey: AppModel.onKey)
     private(set) var lastPass = UserDefaults.standard.object(forKey: AppModel.lastKey) as? Date
     private(set) var passRunning = false
-    var summary: RunSummary?
+    private(set) var summary: RunSummary?
+    /// Set when the record cannot be read; the menu shows it in place of the summary.
+    private(set) var summaryError: String?
     var intervalMinutes = 10
     var now = Date()
     let dryRun = DryRunModel()
@@ -30,7 +32,7 @@ final class AppModel {
     let settings = SettingsModel()
 
     init() {
-        summary = RunSummary(log: Self.logTail())
+        refreshSummary()
         Task { while true { await tick(); try? await Task.sleep(for: .seconds(30)) } }
         Task { while true { await prs.refresh(); try? await Task.sleep(for: .seconds(300)) } }
         // After sleep the 30 s tick may be late; check at once whether a pass is overdue.
@@ -53,7 +55,8 @@ final class AppModel {
     }
 
     var lastRunText: String {
-        guard let summary else { return "No passes in the log" }
+        if let summaryError { return "Cannot read the record: \(summaryError)" }
+        guard let summary else { return "No passes in the record" }
         return "Last pass \(summary.date.formatted(date: .abbreviated, time: .shortened)): \(summary.countsText)"
     }
 
@@ -119,12 +122,27 @@ final class AppModel {
 
     @ObservationIgnored private var store: ActionStore?
 
-    /// Writes one action to the SQLite record and one line to the text log. The line keeps the pass stamp,
-    /// so the menu summary groups the lines of one pass.
+    private func openStore() throws -> ActionStore {
+        if let store { return store }
+        let opened = try ActionStore(path: Paths.store)
+        store = opened
+        return opened
+    }
+
+    /// The menu summary: the counts of the last live pass in the SQLite record.
+    private func refreshSummary() {
+        do {
+            summary = RunSummary(records: try openStore().lastLivePass())
+            summaryError = nil
+        } catch {
+            summaryError = error.localizedDescription
+        }
+    }
+
+    /// Writes one action to the SQLite record and one line to the text log.
     private func record(_ r: ActionRecord, line: String) {
         do {
-            if store == nil { store = try ActionStore(path: Paths.store) }
-            try store?.insert(r)
+            try openStore().insert(r)
         } catch {
             showAlert("Cannot Write the Record", "\(Paths.store.path): \(error.localizedDescription)")
         }
@@ -140,16 +158,7 @@ final class AppModel {
         } catch {
             showAlert("Cannot Write the Log", "\(Paths.log.path): \(error.localizedDescription)")
         }
-        summary = RunSummary(log: Self.logTail())
-    }
-
-    /// The last 64 KB of the log; enough for the last pass, without reading weeks of history.
-    private static func logTail() -> String {
-        guard let h = try? FileHandle(forReadingFrom: Paths.log) else { return "" }
-        defer { try? h.close() }
-        let size = (try? h.seekToEnd()) ?? 0
-        try? h.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
-        return String(decoding: (try? h.readToEnd()) ?? Data(), as: UTF8.self)
+        refreshSummary()
     }
 
     func openLog() {

@@ -30,17 +30,25 @@ public struct LogLine: Equatable, Sendable, Identifiable {
     }
 }
 
-/// The last run in the log. All lines of one run share the stamp that the script takes at its start.
-/// A run that finds no PR writes nothing, so it does not show here.
+/// The counts of one pass, from its rows in the action record. A pass that finds no PR writes no row,
+/// so it does not show here.
 public struct RunSummary: Equatable, Sendable {
     public let date: Date
     public let counts: [LogLine.Kind: Int]
 
-    public init?(log: String) {
-        let lines = LogLine.parseAll(log)
-        guard let last = lines.last else { return nil }
-        date = last.stamp
-        counts = Dictionary(grouping: lines.filter { $0.stamp == last.stamp }, by: \.kind).mapValues(\.count)
+    /// The rows of one pass (`ActionStore.lastLivePass`); nil when there are none.
+    public init?(records: [ActionRecord]) {
+        guard let first = records.first else { return nil }
+        date = first.passStarted
+        counts = Dictionary(grouping: records) { r -> LogLine.Kind in
+            guard r.ok else { return .error }
+            return switch r.kind {
+            case .approve: r.dryRun ? .wouldApprove : .approved
+            case .merge: r.dryRun ? .wouldMerge : .merged
+            case .skip: .skip
+            case .error: .error
+            }
+        }.mapValues(\.count)
     }
 
     /// For example "2 approved, 5 skipped, 1 error". Kinds with no line are left out.

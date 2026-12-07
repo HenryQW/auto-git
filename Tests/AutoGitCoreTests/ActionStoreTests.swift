@@ -55,3 +55,32 @@ private func tempDB() -> URL {
     #expect(skipped.repo == "o/r" && skipped.number == 9 && skipped.detail == "skip https://github.com/o/r/pull/9 (bob): draft")
     #expect(failed.ok == false && failed.detail == "status 1: HTTP 422")
 }
+
+@Test func summaryCountsOnlyTheLastLivePass() throws {
+    let path = tempDB()
+    defer { try? FileManager.default.removeItem(at: path.deletingLastPathComponent()) }
+    let store = try ActionStore(path: path)
+    #expect(try store.lastLivePass().isEmpty)
+    #expect(RunSummary(records: []) == nil)
+
+    let older = Date(timeIntervalSince1970: 1796638200)
+    let last = older.addingTimeInterval(600)
+    let later = last.addingTimeInterval(600)
+    let pr = ApproveCandidate(number: 7, url: URL(string: "https://github.com/o/r/pull/7")!, repo: "o/r", author: "alice",
+                              isDraft: false, base: "dev", latestReviews: [], checks: [])
+    let skip = Pass.Action.skip(url: URL(string: "https://github.com/o/r/pull/9")!, who: "bob", reason: "draft")
+    let row = { (a: Pass.Action, err: String?, started: Date, dry: Bool) in
+        a.record(error: err, at: started, passStarted: started, dryRun: dry, source: "app")
+    }
+    // The last live pass is inserted before an older backfilled pass and a later dry run.
+    for r in [row(.approve(pr), nil, last, false), row(skip, nil, last, false), row(skip, nil, last, false),
+              row(.approve(pr), "status 1: HTTP 422", last, false),
+              row(.approve(pr), nil, older, false), row(.approve(pr), nil, later, true)] {
+        try store.insert(r)
+    }
+
+    let s = try #require(RunSummary(records: try store.lastLivePass()))
+    #expect(s.date == last)
+    #expect(s.counts == [.approved: 1, .skip: 2, .error: 1])
+    #expect(s.countsText == "1 approved, 2 skipped, 1 error")
+}

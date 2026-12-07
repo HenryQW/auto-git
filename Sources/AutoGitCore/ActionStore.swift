@@ -103,7 +103,20 @@ public final class ActionStore {
 
     /// Every row, oldest first.
     public func all() throws -> [ActionRecord] {
-        let s = try prepare("SELECT at, pass_started, kind, repo, number, url, ok, detail, dry_run, source FROM actions ORDER BY id")
+        try rows(where: "1")
+    }
+
+    /// The rows of the last live (not dry) pass, oldest first; empty when no live pass has a row.
+    /// Pass stamps are fixed-width ISO UTC text, so the text maximum is the latest pass.
+    public func lastLivePass() throws -> [ActionRecord] {
+        try rows(where: "dry_run = 0 AND pass_started = (SELECT max(pass_started) FROM actions WHERE dry_run = 0)")
+    }
+
+    private func rows(where condition: String) throws -> [ActionRecord] {
+        let s = try prepare("""
+            SELECT at, pass_started, kind, repo, number, url, ok, detail, dry_run, source FROM actions
+            WHERE \(condition) ORDER BY id
+            """)
         defer { sqlite3_finalize(s) }
         let text = { (i: Int32) in sqlite3_column_text(s, i).map { String(cString: $0) } }
         let date = { (i: Int32) in try Date.ISO8601FormatStyle().parse(text(i) ?? "") }

@@ -1,16 +1,6 @@
 import AppKit
 import Foundation
-
-struct CommandResult: Sendable {
-    let status: Int32
-    let out: String
-    let err: String
-
-    /// stderr then stdout, for an alert.
-    var message: String {
-        [err, out].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "\n\n")
-    }
-}
+import PRAutoApproveCore
 
 enum Shell {
     /// Runs a program off the main thread and collects its output.

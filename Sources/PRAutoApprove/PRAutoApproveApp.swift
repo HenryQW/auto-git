@@ -131,12 +131,18 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        switch model.prs.github {
+        case .signedIn(let user): Text("GitHub: \(user.login)")
+        case let state?: Text("⚠︎ \(state.menuWarning ?? "")")
+        case nil: Text("GitHub: checking")
+        }
+        Divider()
         Text(model.statusText)
         Text(model.lastRunText)
         Divider()
-        Button("Start") { model.start() }.disabled(model.busy || model.status != .stopped)
+        Button("Start") { model.start() }.disabled(model.busy || model.status != .stopped || ghBlocks)
         Button("Stop") { model.stop() }.disabled(model.busy || !(model.status?.isLoaded ?? false))
-        Button("Run Now") { model.runNow() }.disabled(model.busy || !(model.status?.isLoaded ?? false))
+        Button("Run Now") { model.runNow() }.disabled(model.busy || !(model.status?.isLoaded ?? false) || ghBlocks)
         Button("Dry Run") {
             open("dry-run")
             model.dryRun.run()
@@ -155,6 +161,9 @@ struct MenuContent: View {
         Divider()
         Button("Quit PR Auto-Approve") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
+
+    /// No gh or no gh login: the job would fail, so it does not start.
+    private var ghBlocks: Bool { model.prs.github?.blocksJob ?? false }
 
     private func open(_ id: String) {
         NSApp.activate(ignoringOtherApps: true)

@@ -12,9 +12,10 @@ final class PRsModel {
     /// The row under the pointer; kept here because a view cannot own state without @State.
     var hovered: URL?
     var workspace = LinearKeys.defaultWorkspace
+    var github: GitHubState?
 
     var menuText: String {
-        if error != nil { return "cannot load" }
+        if error != nil || (github.map { if case .signedIn = $0 { false } else { true } } ?? false) { return "cannot load" }
         return updated == nil ? "loading" : MyPullRequests.countsText(prs)
     }
 
@@ -33,9 +34,21 @@ final class PRsModel {
         } catch {
             configError = "Cannot read \(Job.config.path): \(error.localizedDescription) Linear links use the defaults."
         }
+        let env = Job.environment()
+        let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:))
         do {
-            let r = try await Shell.run("/usr/bin/env", ["gh", "api", "graphql", "-f", "query=\(MyPullRequests.query)"],
-                                        env: Job.environment())
+            var auth: CommandResult?, user: CommandResult?
+            if let gh {
+                auth = try await Shell.run(gh, ["auth", "status"], env: env)
+                if auth?.status == 0 { user = try await Shell.run(gh, ["api", "user"], env: env) }
+            }
+            github = GitHubState.detect(ghPath: gh, authStatus: auth, user: user)
+        } catch {
+            github = .failed(error.localizedDescription)
+        }
+        guard let gh, case .signedIn = github else { return }
+        do {
+            let r = try await Shell.run(gh, ["api", "graphql", "-f", "query=\(MyPullRequests.query)"], env: env)
             guard r.status == 0 else {
                 error = "gh exited with status \(r.status). \(r.message)"
                 return
@@ -63,7 +76,9 @@ struct MyPRsView: View {
                     .padding(10)
                 Divider()
             }
-            if model.prs.isEmpty {
+            if let github = model.github, !(github.isSignedIn) {
+                GitHubProblemView(state: github)
+            } else if model.prs.isEmpty {
                 if model.updated == nil && model.error == nil {
                     ProgressView().frame(maxHeight: .infinity)
                 } else {
@@ -81,10 +96,15 @@ struct MyPRsView: View {
         .frame(minWidth: 560, minHeight: 200)
         .navigationSubtitle(model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
         .toolbar {
-            Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
-                .keyboardShortcut("r")
-                .disabled(model.loading)
-                .help("Load the PRs again")
+            if case .signedIn(let user) = model.github {
+                ToolbarItem(placement: .navigation) { AccountBadge(user: user) }
+            }
+            ToolbarItem {
+                Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
+                    .keyboardShortcut("r")
+                    .disabled(model.loading)
+                    .help("Load the PRs again")
+            }
         }
         .onAppear { Task { await model.refresh() } }
     }
@@ -156,6 +176,90 @@ extension PRRow {
         case ..<86_400: "\(s / 3600)h"
         default: "\(s / 86_400)d"
         }
+    }
+}
+
+extension GitHubState {
+    var isSignedIn: Bool { if case .signedIn = self { true } else { false } }
+
+    /// One warning line for the menu; nil when signed in.
+    var menuWarning: String? {
+        switch self {
+        case .signedIn: nil
+        case .notInstalled: "GitHub CLI not found"
+        case .notSignedIn: "Not signed in to GitHub CLI"
+        case .failed: "GitHub CLI error"
+        }
+    }
+}
+
+/// The signed-in account: a small round avatar and the login.
+struct AccountBadge: View {
+    let user: GitHubUser
+
+    var body: some View {
+        HStack(spacing: 6) {
+            AsyncImage(url: user.avatarURL) { phase in
+                if let image = phase.image {
+                    image.resizable()
+                } else {
+                    Text(user.login.prefix(1).uppercased())
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.quaternary)
+                }
+            }
+            .frame(width: 20, height: 20)
+            .clipShape(.circle)
+            .accessibilityHidden(true)
+            Text(user.login).font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 4)
+        .help("Signed in to GitHub CLI as \(user.login)")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("GitHub account \(user.login)")
+    }
+}
+
+/// The native empty state for a GitHub CLI that is missing, signed out or failing.
+struct GitHubProblemView: View {
+    let state: GitHubState
+
+    var body: some View {
+        switch state {
+        case .notInstalled:
+            problem("GitHub CLI not found", "terminal", "Install it with:", GitHubState.installCommand)
+        case .notSignedIn:
+            problem("Not signed in to GitHub CLI", "person.crop.circle.badge.exclamationmark", "Run:", GitHubState.loginCommand)
+        case .failed(let text):
+            ContentUnavailableView {
+                Label("GitHub CLI Error", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(text).textSelection(.enabled)
+            }
+            .frame(maxHeight: .infinity)
+        case .signedIn:
+            EmptyView()
+        }
+    }
+
+    private func problem(_ title: String, _ symbol: String, _ help: String, _ command: String) -> some View {
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            Text(help)
+        } actions: {
+            HStack {
+                Text(command).font(.body.monospaced()).textSelection(.enabled)
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(command, forType: .string)
+                }
+                .help("Copy the command")
+            }
+        }
+        .frame(maxHeight: .infinity)
     }
 }
 

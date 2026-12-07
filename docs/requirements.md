@@ -42,6 +42,7 @@ Rules:
 - **SET-3** (user) Logins are trimmed, use the GitHub login characters, and have no duplicates (case-insensitive).
 - **SET-4** (user) Each Settings page starts with its title (20 pt, semibold) and one callout line in the secondary colour on what the page is for. Each setting row shows its name and, under it, a one-line explanation in the secondary colour; a list shows them above the list. The labels share one maximum width (240 pt), so labels and controls read as two columns.
 - **SET-5** (user) Save and Revert show under the Settings page only while a change to `config.json` is not saved, with "Changes are not saved."; Command-S saves. Open at login applies at once (JOB-5).
+- **SET-6** (user) Quit with unsaved settings asks "Save the Settings Before You Quit?" with Save, Don't Save and Cancel; a failed save keeps the app open. The pass interval field updates the setting while the user types.
 
 ## PRS: My PRs
 
@@ -62,7 +63,7 @@ Rules:
 - **WIN-1** (user) One "Auto Git" window (D15): `Window` id `main`, 880 x 560 pt at first, resizable from 600 x 360 pt, a `NavigationSplitView` with a 230 pt sidebar. Sidebar sections: "Pull requests" (My PRs with the open PR count as a badge, Dry Run, Activity) and "Settings" (General, Auto Approve, Auto Merge, Linear).
 - **WIN-2** (user) The sidebar head shows the app icon (32 pt), "Auto Git" and the version. Its foot shows Report a Bug, which opens a new issue on github.com/HenryQW/auto-git with the Auto Git and macOS versions, and the author line.
 - **WIN-3** (user) The View menu opens My PRs (Command-1), Dry Run (Command-2) and Activity (Command-3); Settings… in the app menu (Command-comma) opens General. The menu bar menu's items call the same command.
-- **WIN-4** Demo mode: `--demo` shows placeholder data (owner acme; alice, bob, carol; keys like ABC-12), runs no `gh`, writes nothing to GitHub, and reads or saves no real data or settings (its record is a new file in the temp folder). `--demo-scene <my-prs|dry-run|activity|general|auto-approve|auto-merge|linear>` opens that page after launch, and the window stays open. `--demo-appearance light|dark` sets the appearance.
+- **WIN-4** Demo mode: `--demo` shows placeholder data (owner acme; alice, bob, carol; keys like ABC-12), runs no `gh`, writes nothing to GitHub, and reads or saves no real data or settings (its record is a new file in the temp folder). `--demo-scene <my-prs|dry-run|activity|general|auto-approve|auto-merge|linear>` opens that page after launch, and the window stays open. `--demo-appearance light|dark` sets the appearance. Demo windows open without taking focus, so a screenshot check never takes the user's keystrokes.
 
 ## LST: Shared list
 

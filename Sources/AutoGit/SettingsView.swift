@@ -161,10 +161,10 @@ struct SettingsView: View {
             LabeledContent {
                 // Any value typed in the field, or 1 min steps with the arrows; kept inside the range.
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    // A text binding updates while the user types, so the save bar shows and Command-S saves the value.
                     TextField("Minutes between passes",
-                              value: Binding(get: { model.fields.intervalMinutes },
-                                             set: { model.fields.intervalMinutes = min(max($0, 1), 1440) }),
-                              format: .number.grouping(.never))
+                              text: Binding(get: { String(model.fields.intervalMinutes) },
+                                            set: { Int($0).map { model.fields.intervalMinutes = min(max($0, 1), 1440) } }))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()

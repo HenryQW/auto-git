@@ -5,7 +5,7 @@ import Foundation
 public struct RowMark: Equatable, Sendable {
     /// The Rounds colour roles (DESIGN.md P4, D15): orange needs the user, blue runs, green is ready or done, red is a
     /// failure, grey has nothing to do, purple is merged.
-    public enum Tone: Sendable { case attention, running, ready, failed, muted, merged }
+    public enum Tone: Sendable { case running, ready, failed, muted, merged }
 
     public let symbol: String
     public let tone: Tone

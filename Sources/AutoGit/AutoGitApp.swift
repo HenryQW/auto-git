@@ -10,6 +10,28 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     // A menu bar app must not quit when its last window (the Auto Git window) closes.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// The settings that Quit checks; set when the app model starts.
+    @MainActor static weak var settings: SettingsModel?
+
+    /// Quit with unsaved settings asks first, so edits are never lost without a word.
+    @MainActor func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let settings = Self.settings, settings.isDirty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Save the Settings Before You Quit?"
+        alert.informativeText = "Your changes are not saved in ~/.config/auto-git/config.json."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            settings.save()
+            // A failed save shows its alert and keeps the app open.
+            return settings.isDirty ? .terminateCancel : .terminateNow
+        case .alertSecondButtonReturn: return .terminateNow
+        default: return .terminateCancel
+        }
+    }
 }
 
 /// The one connection to the data store (ADR 0002) that the models share. It opens at first use, and again
@@ -77,6 +99,7 @@ final class AppModel {
     let window = WindowModel()
 
     init() {
+        AppDelegate.settings = settings
         activity = ActivityModel(store: store)
         dryRun = DryRunModel(store: store, activity: activity)
         prs = PRsModel(store: store)
@@ -127,7 +150,8 @@ final class AppModel {
     /// Opens the Auto Git window on a page. The menu, the app menu and the View menu all come here.
     func show(_ page: Page, _ openWindow: OpenWindowAction) {
         window.page = page
-        NSApp.activate(ignoringOtherApps: true)
+        // Demo windows open behind the user's work, so a screenshot check never takes keystrokes.
+        if !Demo.isOn { NSApp.activate(ignoringOtherApps: true) }
         openWindow(id: WindowModel.id)
     }
 
@@ -154,6 +178,8 @@ final class AppModel {
         let error = await actions(passID: passID, started: started)
         store.write { try $0.finishPass(passID, at: Date(), error: error) }
         refreshSummary()
+        // Once a pass, not once an action: a reload reads up to 100 passes on the main thread.
+        activity.reloadIfShown()
     }
 
     /// The work of one pass. Returns the error that stopped it before any action.
@@ -197,7 +223,7 @@ final class AppModel {
 
     static func problemText(_ s: GitHubState) -> String? { s.menuWarning }
 
-    /// The menu summary: the counts of the last live pass in the record. Activity shows the new action too.
+    /// The menu summary: the counts of the last live pass in the record.
     private func refreshSummary() {
         do {
             summary = try store.get().lastLivePass()
@@ -205,7 +231,6 @@ final class AppModel {
         } catch {
             summaryError = error.localizedDescription
         }
-        activity.reloadIfShown()
     }
 
     /// Appends one line of a pass to the text log.

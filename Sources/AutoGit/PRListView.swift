@@ -339,7 +339,7 @@ private struct IssueMark: View {
             .buttonStyle(.plain)
             .background {
                 // Outside the layout, so the mark stays aligned under the time.
-                RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(state.hoveredMark == hoverID ? 0.1 : 0)).padding(-2)
+                RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(state.hoveredMark == hoverID ? 0.08 : 0)).padding(-2)
             }
             .onHover { inside in
                 if inside { state.hoveredMark = hoverID } else if state.hoveredMark == hoverID { state.hoveredMark = nil }
@@ -353,7 +353,6 @@ extension RowMark.Tone {
     /// The Rounds colour roles (DESIGN.md P4).
     var color: Color {
         switch self {
-        case .attention: .orange
         case .running: .blue
         case .ready: .green
         case .failed: .red

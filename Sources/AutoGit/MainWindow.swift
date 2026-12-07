@@ -104,7 +104,7 @@ struct MainView: View {
         .onAppear {
             // A regular app while the window is open: a Dock icon, Command-Tab and the app menus (as Rounds does).
             NSApp.setActivationPolicy(.regular)
-            NSApp.activate(ignoringOtherApps: true)
+            if !Demo.isOn { NSApp.activate(ignoringOtherApps: true) }
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }

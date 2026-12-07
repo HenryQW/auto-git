@@ -58,3 +58,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question: how to store the data that later features need (pass history, PR states and changes) without a new file each time?
 - Choice: one SQLite file with versioned migrations (ADR 0002). Tables `passes`, `actions`, `pull_requests`, `pr_events`; kind-specific data in a JSON `data` column. It replaces the `my-prs.json` cache and the `lastPass` default. Schema and slices: `docs/plans/data-store.md`.
+
+## D13: Follow the macos-app skill and Rounds
+
+- Henry (2026-12-08): use the macos-app skill, and follow `~/Git/HenryQW/Rounds` for updates and general design.
+- Choice: updates use Sparkle with Stable and Beta channels, a signed DMG and a Homebrew cask in `HenryQW/homebrew-tap` (skill `shipping.md`, `channels.md`). The design follows the Rounds language (`DESIGN.md` there): native parts, hairlines over fills, colour only for state, Settings with a sidebar. The data store follows `history-storage.md` (D12).

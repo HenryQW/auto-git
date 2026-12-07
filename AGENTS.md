@@ -47,6 +47,8 @@ Code: `Sources/AutoGitCore` (models, storage, rules; no UI imports), `Sources/Au
 
 ## Rules for changes
 
+- Follow the `macos-app` skill, and `~/Git/HenryQW/Rounds` as its production example, for updates (Sparkle, channels, cask) and design (D13).
+
 - Public repo `github.com/HenryQW/auto-git`. Commit on `main`, run `make test`, then push `main`. Never force-push. One concern per commit.
 - Public means no private data: no employer or customer names, colleague logins, internal team keys or Linear workspaces, in files or commit messages. Use placeholders (`acme`, `alice`, `ABC-1`). `make test` runs `make check-private`, which reads the private terms from the user's config and `~/.config/auto-git/private-words`.
 - Smallest change that follows the existing code; match comment density and naming.

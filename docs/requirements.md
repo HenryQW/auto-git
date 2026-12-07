@@ -17,19 +17,26 @@ Rules:
 
 - **GEN-1** (user) The app runs on macOS 14.0 or later and builds with Command Line Tools only (ADR 0001).
 - **GEN-2** (user) Menu bar only (`MenuBarExtra`, `LSUIElement`); installed to `~/Applications`.
-- **GEN-3** (user) Every failed `launchctl` or `gh` command shows a plain alert or a visible error text; no error is swallowed.
+- **GEN-3** (user) Every failed `gh` command or file write shows a plain alert or a visible error text; no error is swallowed.
 
-## JOB: Job control
+## JOB: Passes
 
-- **JOB-1** (user) The menu shows Running or Stopped from `launchctl print`, and the last run time and counts from the log.
-- **JOB-2** (user) Start is `launchctl bootstrap`, Stop is `launchctl bootout`, Run Now is `launchctl kickstart -k` and is enabled only while the job is loaded.
-- **JOB-3** (user) Dry Run runs the job's own command with `--dry-run` and shows the result list in a window.
-- **JOB-4** The menu bar icon shows the state: `checkmark.seal.fill` running, `seal` stopped, `exclamationmark.triangle` unknown.
+- **JOB-1** (user) The app runs the passes itself (no launchd job, no script). Start turns the scheduler on and runs a pass at once; Stop turns it off; the state is kept across launches.
+- **JOB-2** (user) A pass runs every `interval_minutes` (default 10). Two passes never overlap. After wake, an overdue pass runs at once.
+- **JOB-3** (user) Run Now runs one live pass while started. Dry Run runs one pass with no writes and shows the lines; `AutoGit --dry-run` prints them.
+- **JOB-4** (user) The menu shows "Running, next pass in N min" or "Stopped", and the last pass time and counts from `~/Library/Logs/auto-git.log` (one ISO UTC stamp a pass, then approved, would approve, merged, would merge, skip or error).
+- **JOB-5** (user) Open at login is a Settings switch (`SMAppService.mainApp`).
+
+## MRG: Auto merge
+
+- **MRG-1** (user) Off by default. Merges only the user's own open PRs when all hold: not a draft; base in `merge.bases` (default dev, develop; never staging, master or main by default, and Settings warns when one is added); CI green (no checks is not green unless `merge.allow_without_checks`); `reviewDecision` APPROVED; `mergeStateStatus` CLEAN; no unresolved review thread; `merge.require_label` when set.
+- **MRG-2** (user) Merge with `gh pr merge --match-head-commit <sha>` and the repo's default method unless `merge.method` names one for the repo. Never `--admin`. `--delete-branch` only with `merge.delete_branch`.
+- **MRG-3** (user) My PRs shows "Ready to merge" or the first blocking condition for each row.
 
 ## SET: Settings
 
-- **SET-1** (user) Settings edits authors, owners, the three rules, excluded base branches and the review body; Command-comma opens it.
-- **SET-2** (user) Save writes `config.json` atomically and keeps unknown keys.
+- **SET-1** (user) Settings has one section a function (auto approve, auto merge), each with an enabled switch, plus Schedule and Linear; Command-comma opens it.
+- **SET-2** (user) Save writes `config.json` atomically, sectioned, and keeps unknown keys; a flat (old) file reads as the approve section.
 - **SET-3** (user) Logins are trimmed, use the GitHub login characters, and have no duplicates (case-insensitive).
 
 ## PRS: My PRs

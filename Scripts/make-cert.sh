@@ -2,7 +2,7 @@
 # Creates and trusts a self-signed code-signing identity in the login keychain.
 set -euo pipefail
 
-NAME="PR Auto-Approve Self-Signed"
+NAME="Auto Git Self-Signed"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 
 if security find-identity -v -p codesigning | grep -F "$NAME" >/dev/null; then

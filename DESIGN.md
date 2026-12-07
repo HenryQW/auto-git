@@ -1,10 +1,10 @@
 # Design language
 
-How PR Auto-Approve should feel, and the ideas behind each screen. Specific rules (sizes, controls, colours, labels) are in `docs/requirements.md` with their IDs. When a new screen or control is not covered there, decide it from this file.
+How Auto Git should feel, and the ideas behind each screen. Specific rules (sizes, controls, colours, labels) are in `docs/requirements.md` with their IDs. When a new screen or control is not covered there, decide it from this file.
 
 ## Character
 
-A quiet switch. The menu bar icon says if the job runs; the menu says what it did last. It speaks with an alert only when a command fails. The My PRs window is a dense, Linear-style list: one line a PR, neutral text, colour only for CI state and approvals.
+A quiet switch. The menu bar icon says if Auto Git is started; the menu says when the next pass runs and what the last one did. It speaks with an alert only when a command fails. The My PRs window is a dense, Linear-style list: one line a PR, neutral text, colour only for CI state and approvals.
 
 ## Principles
 

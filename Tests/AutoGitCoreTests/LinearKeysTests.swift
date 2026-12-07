@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import PRAutoApproveCore
+@testable import AutoGitCore
 
 @Test func orderIsTitleBranchBodyWithoutDuplicates() {
     let keys = LinearKeys.extract(title: "fix(ABC-3226): ignore stages", branch: "henry/abc-3226-x",

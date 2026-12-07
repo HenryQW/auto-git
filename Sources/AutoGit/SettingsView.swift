@@ -1,6 +1,7 @@
 import AppKit
 import Observation
-import PRAutoApproveCore
+import AutoGitCore
+import ServiceManagement
 import SwiftUI
 
 @MainActor @Observable
@@ -13,6 +14,9 @@ final class SettingsModel {
     let owners = ListEditorModel()
     let bases = ListEditorModel()
     let teams = ListEditorModel()
+    let mergeBases = ListEditorModel()
+    /// Open at login, from the system's login item record for this app.
+    var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var isDirty: Bool { fields != saved }
 
@@ -20,15 +24,24 @@ final class SettingsModel {
     func load() {
         guard !isDirty else { return }
         do {
-            let d = try ConfigDocument.load(from: Job.config)
+            let d = try ConfigDocument.load(from: Paths.config)
             doc = d
             fields = d.fields
             saved = d.fields
             loadError = nil
         } catch {
             doc = nil
-            loadError = "Cannot read \(Job.config.path): \(error.localizedDescription)"
+            loadError = "Cannot read \(Paths.config.path): \(error.localizedDescription)"
         }
+    }
+
+    func setOpenAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            showAlert("Could Not Change Open at Login", error.localizedDescription)
+        }
+        openAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     func revert() {
@@ -38,10 +51,10 @@ final class SettingsModel {
     func save() {
         guard let doc else { return }
         do {
-            try doc.save(fields, to: Job.config)
+            try doc.save(fields, to: Paths.config)
             fields = try Validation.validate(fields)
             saved = fields
-            self.doc = try ConfigDocument.load(from: Job.config)
+            self.doc = try ConfigDocument.load(from: Paths.config)
         } catch {
             showAlert("Could Not Save Settings", error.localizedDescription)
         }
@@ -67,30 +80,66 @@ struct SettingsView: View {
                     .frame(maxHeight: .infinity)
             } else {
                 Form {
-                    ListEditor(title: "Authors", help: "The script approves open PRs from these GitHub users.",
-                               placeholder: "GitHub login", items: $model.fields.authors, model: model.authors,
-                               add: Validation.add(login:to:))
-                    ListEditor(title: "Owners", help: "Only PRs in repositories of these users or organizations. Empty means all.",
-                               placeholder: "User or organization", items: $model.fields.owners, model: model.owners,
-                               add: Validation.add(login:to:))
-                    Section("Rules") {
-                        Toggle(isOn: $model.fields.skipDrafts) {
+                    Section("Schedule") {
+                        Stepper(value: $model.fields.intervalMinutes, in: 1...1440) {
+                            Text("Pass every \(model.fields.intervalMinutes) min")
+                            Text("While Auto Git is started, a pass runs the functions that are on.")
+                        }
+                        Toggle(isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) })) {
+                            Text("Open at login")
+                            Text("Passes run only while Auto Git is open.")
+                        }
+                    }
+                    Section("Auto approve") {
+                        Toggle(isOn: $model.fields.approve.enabled) {
+                            Text("Approve teammates' PRs")
+                            Text("Each pass approves open PRs from the authors that pass the rules.")
+                        }
+                        Toggle(isOn: $model.fields.approve.skipDrafts) {
                             Text("Skip drafts")
                             Text("Draft PRs are never approved.")
                         }
-                        Toggle(isOn: $model.fields.requireCIGreen) {
+                        Toggle(isOn: $model.fields.approve.requireCIGreen) {
                             Text("Require green CI")
                             Text("Approve only when every check passed.")
                         }
-                        Toggle(isOn: $model.fields.approveWithoutChecks) {
+                        Toggle(isOn: $model.fields.approve.approveWithoutChecks) {
                             Text("Approve PRs with no checks")
                             Text("With green CI required, a PR that has no checks counts as green.")
                         }
-                        .disabled(!model.fields.requireCIGreen)
+                        .disabled(!model.fields.approve.requireCIGreen)
+                        TextField("Review body", text: $model.fields.approve.reviewBody, prompt: Text("Comment on each approval"), axis: .vertical)
+                            .lineLimit(1...3)
                     }
-                    ListEditor(title: "Excluded base branches", help: "PRs into these branches are never approved.",
-                               placeholder: "Branch name", items: $model.fields.excludeBases, model: model.bases,
+                    ListEditor(title: "Approve: authors", help: "Approve open PRs from these GitHub users.",
+                               placeholder: "GitHub login", items: $model.fields.approve.authors, model: model.authors,
+                               add: Validation.add(login:to:))
+                    ListEditor(title: "Approve: owners", help: "Only PRs in repositories of these organizations. Empty means all.",
+                               placeholder: "Organization", items: $model.fields.approve.owners, model: model.owners,
+                               add: Validation.add(login:to:))
+                    ListEditor(title: "Approve: excluded base branches", help: "PRs into these branches are never approved.",
+                               placeholder: "Branch name", items: $model.fields.approve.excludeBases, model: model.bases,
                                add: Validation.add(branch:to:))
+                    Section("Auto merge") {
+                        Toggle(isOn: $model.fields.merge.enabled) {
+                            Text("Merge my PRs")
+                            Text("Merge when not a draft, CI is green, approvals are met, the merge state is clean and no review thread is open.")
+                        }
+                        Toggle(isOn: $model.fields.merge.allowWithoutChecks) {
+                            Text("Merge PRs with no checks")
+                            Text("Off: a PR without checks is not green.")
+                        }
+                        TextField("Required label", text: $model.fields.merge.requireLabel, prompt: Text("None"))
+                        Toggle(isOn: $model.fields.merge.deleteBranch) {
+                            Text("Delete the branch after a merge")
+                            Text("Off keeps the branch.")
+                        }
+                    }
+                    ListEditor(title: "Merge: base branches", help: "Merge only PRs into these branches.",
+                               placeholder: "Branch name", items: $model.fields.merge.bases, model: model.mergeBases,
+                               add: Validation.add(branch:to:),
+                               warning: model.fields.merge.bases.contains(where: MergeSettings.protectedBases.contains)
+                                   ? "Merges into staging, master, main or production go out without you." : nil)
                     Section {
                         TextField("Workspace", text: $model.fields.linearWorkspace)
                     } header: {
@@ -102,16 +151,6 @@ struct SettingsView: View {
                     ListEditor(title: "Linear team keys", help: "When not empty, My PRs links only keys of these teams.",
                                placeholder: "Team key", items: $model.fields.linearTeamKeys, model: model.teams,
                                add: Validation.add(teamKey:to:))
-                    Section {
-                        TextField("Review body", text: $model.fields.reviewBody, axis: .vertical)
-                            .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
-                            .lineLimit(2...4)
-                    } header: {
-                        Text("Review body")
-                    } footer: {
-                        Text("The comment on each approval.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    }
                 }
                 .formStyle(.grouped)
                 .textSelection(.disabled)
@@ -129,7 +168,7 @@ struct SettingsView: View {
             Signature()
         }
         .frame(width: 480, height: 640)
-        .onAppear { model.load() }
+        .onAppear { model.load(); model.openAtLogin = SMAppService.mainApp.status == .enabled }
     }
 }
 
@@ -141,6 +180,7 @@ struct ListEditor: View {
     @Binding var items: [String]
     @Bindable var model: ListEditorModel
     let add: (String, [String]) throws -> [String]
+    var warning: String? = nil
 
     var body: some View {
         Section {
@@ -163,6 +203,11 @@ struct ListEditor: View {
                     .labelStyle(.iconOnly)
                     .help("Remove the selected items")
                     .disabled(model.selection.isEmpty)
+            }
+            if let warning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
             }
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")

@@ -18,16 +18,13 @@ public struct CommandResult: Sendable, Equatable {
     }
 }
 
-public struct GitHubUser: Equatable, Sendable, Decodable {
+public struct GitHubUser: Equatable, Sendable {
     public let login: String
     public let avatarURL: URL?
 
-    enum CodingKeys: String, CodingKey {
-        case login, avatarURL = "avatar_url"
-    }
-
-    public static func parse(_ json: String) throws -> GitHubUser {
-        try JSONDecoder().decode(GitHubUser.self, from: Data(json.utf8))
+    public init(login: String, avatarURL: URL?) {
+        self.login = login
+        self.avatarURL = avatarURL
     }
 }
 
@@ -50,17 +47,13 @@ public enum GitHubState: Equatable, Sendable {
         return dirs.map { "\($0)/gh" }.first(where: isExecutable)
     }
 
-    /// Decides the state from the steps that ran: nil `ghPath` means not found; nil results mean the step did not run.
-    public static func detect(ghPath: String?, authStatus: CommandResult?, user: CommandResult?) -> GitHubState {
+    /// The problem state after the PR query, or nil when the query worked. `gh auth status` runs only after a failed
+    /// query, so a working refresh costs one gh call. nil `ghPath` means gh was not found.
+    public static func problem(ghPath: String?, query: CommandResult?, authStatus: CommandResult?) -> GitHubState? {
         guard ghPath != nil else { return .notInstalled }
-        guard let authStatus else { return .failed("gh auth status did not run.") }
-        guard authStatus.status == 0 else { return .notSignedIn }
-        guard let user else { return .failed("gh api user did not run.") }
-        guard user.status == 0 else { return .failed("gh api user exited with status \(user.status). \(user.message)") }
-        do {
-            return .signedIn(try GitHubUser.parse(user.out))
-        } catch {
-            return .failed("Cannot read gh api user: \(error.localizedDescription)")
-        }
+        guard let query else { return .failed("The GitHub query did not run.") }
+        if query.status == 0 { return nil }
+        if let authStatus, authStatus.status != 0 { return .notSignedIn }
+        return .failed("gh exited with status \(query.status). \(query.message)")
     }
 }

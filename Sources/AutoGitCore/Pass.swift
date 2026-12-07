@@ -1,0 +1,63 @@
+import Foundation
+
+/// One pass of both functions over a snapshot: what to approve, what to merge, and what to skip and why.
+public enum Pass {
+    public enum Action: Equatable, Sendable {
+        case approve(ApproveCandidate)
+        case merge(PullRequest, arguments: [String])
+        case skip(url: URL, who: String, reason: String)
+
+        /// The log line without the stamp. `done` is false for a dry run.
+        public func line(done: Bool) -> String {
+            switch self {
+            case .approve(let pr): "\(done ? "approved" : "would approve") \(pr.url) (\(pr.author))"
+            case .merge(let pr, _): "\(done ? "merged" : "would merge") \(pr.url) (merge)"
+            case .skip(let url, let who, let reason): "skip \(url) (\(who)): \(reason)"
+            }
+        }
+    }
+
+    /// The approve function runs when it is on and has authors (an empty author list would search every PR).
+    public static func approveRuns(_ s: ApproveSettings, includeOff: Bool) -> Bool {
+        (s.enabled || includeOff) && !s.authors.isEmpty
+    }
+
+    /// `includeOff` plans a function that is off too, for a dry run that shows what it would do.
+    public static func plan(_ snap: GitHubData.Snapshot, config c: ConfigFields, includeOff: Bool = false) -> [Action] {
+        var out: [Action] = []
+        if approveRuns(c.approve, includeOff: includeOff) {
+            for pr in snap.approveCandidates {
+                if let why = ApproveRules.decide(pr, me: snap.user.login, settings: c.approve) {
+                    out.append(.skip(url: pr.url, who: pr.author, reason: why))
+                } else {
+                    out.append(.approve(pr))
+                }
+            }
+        }
+        if c.merge.enabled || includeOff {
+            for pr in snap.prs {
+                if let block = MergeRules.block(pr, settings: c.merge) {
+                    out.append(.skip(url: pr.url, who: "merge", reason: block.text))
+                } else if let args = MergeRules.ghArguments(pr, settings: c.merge) {
+                    out.append(.merge(pr, arguments: args))
+                }
+            }
+        }
+        return out
+    }
+
+    /// The `gh` arguments that approve a PR.
+    public static func approveArguments(_ pr: ApproveCandidate, body: String) -> [String] {
+        ["pr", "review", String(pr.number), "-R", pr.repo, "--approve", "--body", body]
+    }
+
+    /// When the next pass is due. Nil `last` means now.
+    public static func nextDue(last: Date?, intervalMinutes: Int) -> Date {
+        last.map { $0.addingTimeInterval(TimeInterval(intervalMinutes * 60)) } ?? .distantPast
+    }
+
+    /// The ISO UTC stamp at the start of each log line; one stamp for all lines of a pass.
+    public static func stamp(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle())
+    }
+}

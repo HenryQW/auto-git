@@ -1,9 +1,9 @@
 import Foundation
 
-/// One output line of the script: `<ISO UTC stamp> <kind> <url> ...`.
+/// One log line of a pass: `<ISO UTC stamp> <kind> <url> ...`.
 public struct LogLine: Equatable, Sendable, Identifiable {
     public enum Kind: String, CaseIterable, Sendable {
-        case approved, wouldApprove = "would approve", skip, error
+        case approved, wouldApprove = "would approve", merged, wouldMerge = "would merge", skip, error
     }
 
     public let id: Int
@@ -47,6 +47,7 @@ public struct RunSummary: Equatable, Sendable {
     public var countsText: String {
         let names: [(LogLine.Kind, String, String)] = [
             (.approved, "approved", "approved"), (.wouldApprove, "would approve", "would approve"),
+            (.merged, "merged", "merged"), (.wouldMerge, "would merge", "would merge"),
             (.skip, "skipped", "skipped"), (.error, "error", "errors"),
         ]
         return names.compactMap { kind, one, many in

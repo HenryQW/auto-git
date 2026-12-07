@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>com.henryqw.pr-autoapprove.app</string>
+	<string>com.henryqw.auto-git</string>
 	<key>CFBundleName</key>
-	<string>PR Auto-Approve</string>
+	<string>Auto Git</string>
 	<key>CFBundleDisplayName</key>
-	<string>PR Auto-Approve</string>
+	<string>Auto Git</string>
 	<key>CFBundleExecutable</key>
-	<string>PRAutoApprove</string>
+	<string>AutoGit</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

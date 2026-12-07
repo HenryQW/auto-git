@@ -1,19 +1,25 @@
-# PR Auto-Approve
+# Auto Git
 
-Controls the job that approves teammates' PRs, and lists my own open PRs.
+Approves teammates' PRs, merges my own when they are ready, and lists my open PRs.
 
-## Job
+## Passes
 
-**Job**:
-The launchd agent `com.henryqw.pr-autoapprove` that runs the script every 10 minutes.
-_Avoid_: service, daemon
+**Pass**:
+One run of the functions that are on: one GitHub query, then the approvals and merges it allows, each written to the log.
+_Avoid_: job, run
 
-**Running / Stopped**:
-Running means the job is loaded in launchd (it runs on its interval); Stopped means it is not loaded.
-_Avoid_: enabled, active
+**Function**:
+Auto approve or auto merge; each has its own section in config.json and in Settings, with an enabled switch.
+
+**Started / Stopped**:
+Started means passes run every interval while the app is open; Stopped means no pass runs.
+_Avoid_: running, loaded
 
 **Dry run**:
-The script run with `--dry-run`: it reports what it would approve and approves nothing.
+A pass with no writes; functions that are off run too, marked "[function off]".
+
+**Ready to merge**:
+Every merge condition holds: not a draft, base in the merge bases, CI green, review decision APPROVED, merge state CLEAN, no unresolved review thread, the required label if one is set.
 
 ## PRs
 
@@ -27,6 +33,6 @@ The number of distinct reviewers whose latest review is an approval.
 A Linear issue identifier such as `ABC-3226`, found in a PR's title, branch or body.
 
 **CI state**:
-Passing, failing, pending or none, by the same rules as the script's `ci_green`.
+Passing, failing, pending or none, from GitHub's check rollup; the approve function reads each check (SUCCESS, SKIPPED and NEUTRAL are green).
 
 Rules: one term per concept; the UI, the code and the docs use the same word; add a term when a new concept appears, in the same commit.

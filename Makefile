@@ -1,8 +1,8 @@
 .PHONY: build test clean cert app dev-app run-dev install-app run-app
 
-APP_NAME := PR Auto-Approve
-APP_ID := com.henryqw.pr-autoapprove.app
-EXEC := PRAutoApprove
+APP_NAME := Auto Git
+APP_ID := com.henryqw.auto-git
+EXEC := AutoGit
 # The app's own identity (`make cert`, signing.md) keeps macOS permissions across builds. Without it, sign ad hoc ("-").
 IDENTITY ?= $(shell security find-identity -v -p codesigning | grep -qF '"$(APP_NAME) Self-Signed"' && echo "$(APP_NAME) Self-Signed" || echo -)
 BIN := .build/release

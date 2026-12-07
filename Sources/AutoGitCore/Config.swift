@@ -1,7 +1,8 @@
 import Foundation
 
-/// The settings the app edits. Defaults match the script's defaults for a missing key.
-public struct ConfigFields: Equatable, Sendable {
+/// The approve function: approve teammates' PRs that pass the rules.
+public struct ApproveSettings: Equatable, Sendable {
+    public var enabled = true
     public var authors: [String] = []
     public var owners: [String] = []
     public var skipDrafts = true
@@ -9,11 +10,35 @@ public struct ConfigFields: Equatable, Sendable {
     public var approveWithoutChecks = false
     public var excludeBases: [String] = []
     public var reviewBody = ""
+    public init() {}
+}
+
+/// The merge function: merge the user's own PRs when every condition holds.
+public struct MergeSettings: Equatable, Sendable {
+    /// Off by default: the user turns it on in Settings.
+    public var enabled = false
+    /// Merges into staging and production branches still need the user, so they are never a default.
+    public var bases = ["dev", "develop"]
+    public var allowWithoutChecks = false
+    public var requireLabel = ""
+    /// Repo (owner/name) to merge, squash or rebase. Repos not listed use the repo's default method.
+    public var method: [String: String] = [:]
+    public var deleteBranch = false
+    public init() {}
+
+    /// Bases that need a warning in Settings.
+    public static let protectedBases: Set<String> = ["staging", "master", "main", "production"]
+}
+
+/// Everything the app reads from config.json.
+public struct ConfigFields: Equatable, Sendable {
+    public var approve = ApproveSettings()
+    public var merge = MergeSettings()
+    public var intervalMinutes = 10
     /// The Linear workspace slug in issue links.
     public var linearWorkspace = LinearKeys.defaultWorkspace
     /// When not empty, only keys of these Linear teams count as links.
     public var linearTeamKeys: [String] = []
-
     public init() {}
 }
 
@@ -25,6 +50,7 @@ public enum ConfigError: LocalizedError, Equatable {
     case invalidBranch(String)
     case invalidTeamKey(String)
     case invalidWorkspace(String)
+    case invalidInterval(Int)
     case duplicate(String)
 
     public var errorDescription: String? {
@@ -36,48 +62,97 @@ public enum ConfigError: LocalizedError, Equatable {
         case .invalidBranch(let s): "\"\(s)\" is not a valid branch name."
         case .invalidTeamKey(let s): "\"\(s)\" is not a valid Linear team key. Use 2 to 10 letters or digits, starting with a letter."
         case .invalidWorkspace(let s): "\"\(s)\" is not a valid Linear workspace. Use lower-case letters, digits and hyphens."
+        case .invalidInterval(let n): "\(n) minutes is not a valid interval. Use 1 to 1440."
         case .duplicate(let s): "\"\(s)\" is already in the list."
         }
     }
 }
 
+/// Reads typed values from one JSON object; a missing key keeps the default.
+private struct Reader {
+    let dict: [String: Any]
+    let prefix: String
+
+    func callAsFunction<T>(_ key: String, _ apply: (T) -> Void) throws {
+        guard let v = dict[key] else { return }
+        guard let t = v as? T else { throw ConfigError.wrongType(prefix + key) }
+        apply(t)
+    }
+}
+
 /// config.json as read from disk. Keeps keys the app does not know, so a save does not remove them.
+/// A flat file (the keys of the approve function at the top level, the old format) reads as the approve section;
+/// a save writes the sectioned format.
 public struct ConfigDocument {
     public private(set) var raw: [String: Any]
     public private(set) var fields: ConfigFields
+
+    static let approveKeys = ["authors", "owners", "skip_drafts", "require_ci_green", "approve_without_checks",
+                              "exclude_bases", "review_body"]
+
+    public var isFlat: Bool { raw["approve"] == nil }
 
     public init(data: Data) throws {
         guard let raw = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ConfigError.notAnObject }
         self.raw = raw
         var f = ConfigFields()
-        func read<T>(_ key: String, _ apply: (T) -> Void) throws {
-            guard let v = raw[key] else { return }
-            guard let t = v as? T else { throw ConfigError.wrongType(key) }
-            apply(t)
+        let top = Reader(dict: raw, prefix: "")
+        let approveDict: [String: Any]
+        if let a = raw["approve"] {
+            guard let d = a as? [String: Any] else { throw ConfigError.wrongType("approve") }
+            approveDict = d
+        } else {
+            approveDict = raw
         }
-        try read("authors") { f.authors = $0 }
-        try read("owners") { f.owners = $0 }
-        try read("skip_drafts") { f.skipDrafts = $0 }
-        try read("require_ci_green") { f.requireCIGreen = $0 }
-        try read("approve_without_checks") { f.approveWithoutChecks = $0 }
-        try read("exclude_bases") { f.excludeBases = $0 }
-        try read("review_body") { f.reviewBody = $0 }
-        try read("linear_workspace") { f.linearWorkspace = $0 }
-        try read("linear_team_keys") { f.linearTeamKeys = $0 }
+        let a = Reader(dict: approveDict, prefix: raw["approve"] == nil ? "" : "approve.")
+        try a("enabled") { f.approve.enabled = $0 }
+        try a("authors") { f.approve.authors = $0 }
+        try a("owners") { f.approve.owners = $0 }
+        try a("skip_drafts") { f.approve.skipDrafts = $0 }
+        try a("require_ci_green") { f.approve.requireCIGreen = $0 }
+        try a("approve_without_checks") { f.approve.approveWithoutChecks = $0 }
+        try a("exclude_bases") { f.approve.excludeBases = $0 }
+        try a("review_body") { f.approve.reviewBody = $0 }
+        if let m = raw["merge"] {
+            guard let d = m as? [String: Any] else { throw ConfigError.wrongType("merge") }
+            let r = Reader(dict: d, prefix: "merge.")
+            try r("enabled") { f.merge.enabled = $0 }
+            try r("bases") { f.merge.bases = $0 }
+            try r("allow_without_checks") { f.merge.allowWithoutChecks = $0 }
+            try r("require_label") { f.merge.requireLabel = $0 }
+            try r("method") { f.merge.method = $0 }
+            try r("delete_branch") { f.merge.deleteBranch = $0 }
+        }
+        try top("interval_minutes") { f.intervalMinutes = $0 }
+        try top("linear_workspace") { f.linearWorkspace = $0 }
+        try top("linear_team_keys") { f.linearTeamKeys = $0 }
         fields = f
     }
 
-    /// Validates `fields` and returns the JSON to write, with every unknown key kept.
+    /// Validates `fields` and returns the JSON to write, sectioned, with every unknown key kept.
     public func encoded(with fields: ConfigFields) throws -> Data {
         let f = try Validation.validate(fields)
         var out = raw
-        out["authors"] = f.authors
-        out["owners"] = f.owners
-        out["skip_drafts"] = f.skipDrafts
-        out["require_ci_green"] = f.requireCIGreen
-        out["approve_without_checks"] = f.approveWithoutChecks
-        out["exclude_bases"] = f.excludeBases
-        out["review_body"] = f.reviewBody
+        var approve = (raw["approve"] as? [String: Any]) ?? [:]
+        if isFlat { for k in Self.approveKeys { out[k] = nil } }
+        approve["enabled"] = f.approve.enabled
+        approve["authors"] = f.approve.authors
+        approve["owners"] = f.approve.owners
+        approve["skip_drafts"] = f.approve.skipDrafts
+        approve["require_ci_green"] = f.approve.requireCIGreen
+        approve["approve_without_checks"] = f.approve.approveWithoutChecks
+        approve["exclude_bases"] = f.approve.excludeBases
+        approve["review_body"] = f.approve.reviewBody
+        out["approve"] = approve
+        var merge = (raw["merge"] as? [String: Any]) ?? [:]
+        merge["enabled"] = f.merge.enabled
+        merge["bases"] = f.merge.bases
+        merge["allow_without_checks"] = f.merge.allowWithoutChecks
+        merge["require_label"] = f.merge.requireLabel
+        merge["method"] = f.merge.method
+        merge["delete_branch"] = f.merge.deleteBranch
+        out["merge"] = merge
+        out["interval_minutes"] = f.intervalMinutes
         out["linear_workspace"] = f.linearWorkspace
         out["linear_team_keys"] = f.linearTeamKeys
         var data = try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -136,12 +211,15 @@ public enum Validation {
     /// Trims and checks every list again, because config.json can hold values that the app did not add.
     public static func validate(_ fields: ConfigFields) throws -> ConfigFields {
         var f = fields
-        f.authors = try f.authors.reduce([]) { try add(login: $1, to: $0) }
-        f.owners = try f.owners.reduce([]) { try add(login: $1, to: $0) }
-        f.excludeBases = try f.excludeBases.reduce([]) { try add(branch: $1, to: $0) }
+        f.approve.authors = try f.approve.authors.reduce([]) { try add(login: $1, to: $0) }
+        f.approve.owners = try f.approve.owners.reduce([]) { try add(login: $1, to: $0) }
+        f.approve.excludeBases = try f.approve.excludeBases.reduce([]) { try add(branch: $1, to: $0) }
+        f.merge.bases = try f.merge.bases.reduce([]) { try add(branch: $1, to: $0) }
+        f.merge.requireLabel = f.merge.requireLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         f.linearTeamKeys = try f.linearTeamKeys.reduce([]) { try add(teamKey: $1, to: $0) }
         f.linearWorkspace = f.linearWorkspace.trimmingCharacters(in: .whitespacesAndNewlines)
         guard f.linearWorkspace.wholeMatch(of: /[a-z0-9][a-z0-9-]*/) != nil else { throw ConfigError.invalidWorkspace(f.linearWorkspace) }
+        guard (1...1440).contains(f.intervalMinutes) else { throw ConfigError.invalidInterval(f.intervalMinutes) }
         return f
     }
 }

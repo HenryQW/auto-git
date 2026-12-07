@@ -1,0 +1,85 @@
+import Foundation
+import Testing
+@testable import AutoGitCore
+
+private func mine(_ n: Int, updated: String, archived: Bool = false, reviews: String = "[]", rollup: String? = "SUCCESS",
+                  threads: String = "[]") -> String {
+    let r = rollup.map { #"{"state": "\#($0)"}"# } ?? "null"
+    return """
+    {"number": \(n), "title": "PR \(n)", "url": "https://github.com/o/r/pull/\(n)", "isDraft": false,
+     "baseRefName": "dev", "headRefName": "henry/abc-\(n)-fix", "headRefOid": "sha\(n)", "body": null,
+     "updatedAt": "\(updated)", "reviewDecision": "APPROVED", "mergeStateStatus": "CLEAN",
+     "repository": {"nameWithOwner": "o/r", "isArchived": \(archived), "viewerDefaultMergeMethod": "SQUASH"},
+     "labels": {"nodes": [{"name": "automerge"}]}, "reviewThreads": {"nodes": \(threads)},
+     "latestReviews": {"nodes": \(reviews)}, "commits": {"nodes": [{"commit": {"statusCheckRollup": \(r)}}]}}
+    """
+}
+
+private let theirs = """
+{"number": 3, "url": "https://github.com/o/r/pull/3", "isDraft": false, "baseRefName": "dev", "author": {"login": "alice"},
+ "repository": {"nameWithOwner": "o/r"}, "latestReviews": {"nodes": [{"author": {"login": "me"}, "state": "COMMENTED"}]},
+ "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
+   {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}]}}}}]}}
+"""
+
+private func response(_ prs: [String], search: [String]? = nil) -> Data {
+    let s = search.map { #", "search": {"nodes": [\#($0.joined(separator: ","))]}"# } ?? ""
+    return Data("""
+    {"data": {"viewer": {"login": "me", "avatarUrl": "https://avatars.githubusercontent.com/u/1",
+      "pullRequests": {"nodes": [\(prs.joined(separator: ","))]}}\(s)}}
+    """.utf8)
+}
+
+@Test func parsesAccountAndMergeFields() throws {
+    let snap = try GitHubData.parse(response([mine(1, updated: "2026-12-07T10:00:00Z",
+                                                    threads: #"[{"isResolved": true}, {"isResolved": false}]"#)]))
+    #expect(snap.user == GitHubUser(login: "me", avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1")))
+    let pr = try #require(snap.prs.first)
+    #expect(pr.headOid == "sha1" && pr.mergeStateStatus == "CLEAN" && pr.unresolvedThreads == 1)
+    #expect(pr.labels == ["automerge"] && pr.defaultMergeMethod == "SQUASH" && pr.ci == .passing)
+    #expect(pr.linearKeys == ["ABC-1"])
+    #expect(snap.approveCandidates.isEmpty)
+}
+
+@Test func archivedReposDropAndNewestFirst() throws {
+    let snap = try GitHubData.parse(response([
+        mine(1, updated: "2026-12-05T10:00:00Z"), mine(2, updated: "2026-12-07T10:00:00Z", rollup: "FAILURE"),
+        mine(3, updated: "2026-12-06T10:00:00Z"), mine(4, updated: "2026-12-08T10:00:00Z", archived: true),
+    ]))
+    #expect(snap.prs.map(\.number) == [2, 3, 1])
+    #expect(GitHubData.countsText(snap.prs) == "3 open, 1 failing")
+}
+
+@Test func approvalsCountDistinctApprovers() throws {
+    let reviews = """
+    [{"state": "APPROVED", "author": {"login": "alice"}}, {"state": "APPROVED", "author": {"login": "Alice"}},
+     {"state": "CHANGES_REQUESTED", "author": {"login": "bob"}}, {"state": "APPROVED", "author": null},
+     {"state": "APPROVED", "author": {"login": "dave"}}]
+    """
+    let pr = try #require(GitHubData.parse(response([mine(1, updated: "2026-12-07T10:00:00Z", reviews: reviews)])).prs.first)
+    #expect(pr.approvals == 2)
+}
+
+@Test func parsesApproveCandidatesAndSkipsNonPRHits() throws {
+    let snap = try GitHubData.parse(response([], search: [theirs, "{}"]))
+    let c = try #require(snap.approveCandidates.first)
+    #expect(snap.approveCandidates.count == 1)
+    #expect(c.author == "alice" && c.repo == "o/r" && c.checks.count == 1)
+    #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
+}
+
+@Test func graphQLErrorsThrow() {
+    #expect(throws: GitHubData.QueryError.self) {
+        try GitHubData.parse(Data(#"{"data": null, "errors": [{"message": "Bad credentials"}]}"#.utf8))
+    }
+}
+
+@Test func approveSearchAndQueryShape() {
+    var s = ApproveSettings()
+    s.owners = ["Acme"]
+    s.authors = ["a", "b"]
+    #expect(GitHubData.approveSearch(s) == "is:pr is:open archived:false org:Acme author:a author:b")
+    #expect(GitHubData.query(withApprove: true).contains("search(query: $q"))
+    #expect(!GitHubData.query(withApprove: false).contains("search("))
+    #expect(GitHubData.query(withApprove: false).contains("states: OPEN"))
+}

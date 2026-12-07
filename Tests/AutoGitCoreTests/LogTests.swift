@@ -1,31 +1,6 @@
 import Foundation
 import Testing
-@testable import PRAutoApproveCore
-
-@Test func notLoadedIsStopped() {
-    let out = "Bad request.\nCould not find service \"com.henryqw.pr-autoapprove\" in domain for user gui: 501\n"
-    #expect(JobStatus.parse(status: 113, output: out) == .stopped)
-}
-
-@Test func loadedReadsTopLevelStateOnly() {
-    let out = """
-    gui/501/com.henryqw.pr-autoapprove = {
-    \tactive count = 0
-    \tstate = not running
-    \tendpoints = {
-    \t\tstate = running
-    \t}
-    \truns = 3
-    \tlast exit code = 1
-    }
-    """
-    #expect(JobStatus.parse(status: 0, output: out) == .loaded(running: false, lastExitCode: "1"))
-    #expect(JobStatus.parse(status: 0, output: "\tstate = running\n") == .loaded(running: true, lastExitCode: nil))
-}
-
-@Test func otherLaunchctlFailureIsUnknown() {
-    #expect(JobStatus.parse(status: 5, output: "Input/output error") == nil)
-}
+@testable import AutoGitCore
 
 @Test func summaryCountsOnlyTheLastRun() throws {
     let log = """

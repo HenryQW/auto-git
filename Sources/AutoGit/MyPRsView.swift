@@ -1,6 +1,6 @@
 import AppKit
 import Observation
-import PRAutoApproveCore
+import AutoGitCore
 import SwiftUI
 
 @MainActor @Observable
@@ -11,53 +11,47 @@ final class PRsModel {
     var loading = false
     /// The row under the pointer; kept here because a view cannot own state without @State.
     var hovered: URL?
-    var workspace = LinearKeys.defaultWorkspace
+    var config = ConfigFields()
     var github: GitHubState?
 
-    var menuText: String {
-        if error != nil || (github.map { if case .signedIn = $0 { false } else { true } } ?? false) { return "cannot load" }
-        return updated == nil ? "loading" : MyPullRequests.countsText(prs)
+    /// Shows the last cached list at once, so the window is never empty while the first refresh runs.
+    init() {
+        if let data = try? Data(contentsOf: Paths.cache), let snap = try? GitHubData.parse(data, teamKeys: loadConfig().0.linearTeamKeys) {
+            prs = snap.prs
+            github = .signedIn(snap.user)
+            updated = (try? Paths.cache.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        }
     }
 
-    /// One `gh api graphql` call; reads only.
+    var menuText: String {
+        if error != nil || (github.map { !$0.isSignedIn } ?? false) { return "cannot load" }
+        return updated == nil ? "loading" : GitHubData.countsText(prs)
+    }
+
+    /// One `gh api graphql` call without the approve search; reads only.
     func refresh() async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
-        // config.json is read at each refresh, so a Settings change shows at the next one.
-        var teamKeys: [String] = []
-        var configError: String?
-        do {
-            let f = try ConfigDocument.load(from: Job.config).fields
-            workspace = f.linearWorkspace
-            teamKeys = f.linearTeamKeys
-        } catch {
-            configError = "Cannot read \(Job.config.path): \(error.localizedDescription) Linear links use the defaults."
-        }
-        let env = Job.environment()
-        let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:))
-        do {
-            var auth: CommandResult?, user: CommandResult?
-            if let gh {
-                auth = try await Shell.run(gh, ["auth", "status"], env: env)
-                if auth?.status == 0 { user = try await Shell.run(gh, ["api", "user"], env: env) }
-            }
-            github = GitHubState.detect(ghPath: gh, authStatus: auth, user: user)
-        } catch {
-            github = .failed(error.localizedDescription)
-        }
-        guard let gh, case .signedIn = github else { return }
-        do {
-            let r = try await Shell.run(gh, ["api", "graphql", "-f", "query=\(MyPullRequests.query)"], env: env)
-            guard r.status == 0 else {
-                error = "gh exited with status \(r.status). \(r.message)"
-                return
-            }
-            prs = try MyPullRequests.parse(Data(r.out.utf8), teamKeys: teamKeys)
+        let (c, _) = loadConfig()
+        apply(await GitHub.fetch(config: c, withApprove: false), config: c)
+    }
+
+    /// Takes the result of a fetch: from a refresh, or from a pass, which asks for the same PRs.
+    func apply(_ f: GitHub.Fetch, config c: ConfigFields) {
+        config = c
+        if let state = f.state { github = state }
+        if let snap = f.snapshot {
+            prs = snap.prs
             updated = Date()
-            error = configError
-        } catch {
-            self.error = error.localizedDescription
+            error = loadConfig().1
+            if let json = f.json {
+                try? FileManager.default.createDirectory(at: Paths.cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+                // shortcut: a failed cache write only costs the instant list at the next launch.
+                try? json.write(to: Paths.cache, options: .atomic)
+            }
+        } else if let e = f.error {
+            error = e
         }
     }
 }
@@ -100,6 +94,9 @@ struct MyPRsView: View {
                 ToolbarItem(placement: .navigation) { AccountBadge(user: user) }
             }
             ToolbarItem {
+                if model.loading { ProgressView().controlSize(.small) }
+            }
+            ToolbarItem {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
                     .keyboardShortcut("r")
                     .disabled(model.loading)
@@ -126,9 +123,10 @@ struct PRRow: View {
                     .foregroundStyle(pr.isDraft ? .secondary : .primary)
                     .lineLimit(1)
                 ForEach(pr.linearKeys, id: \.self) { key in
-                    LinearChip(key: key, url: LinearKeys.url(for: key, workspace: model.workspace))
+                    LinearChip(key: key, url: LinearKeys.url(for: key, workspace: model.config.linearWorkspace))
                 }
                 Spacer(minLength: 12)
+                MergeChip(block: MergeRules.block(pr, settings: model.config.merge))
                 Text(verbatim: "\(pr.repo.split(separator: "/").last ?? "")#\(pr.number)")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -260,6 +258,27 @@ struct GitHubProblemView: View {
             }
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+/// "Ready to merge", or the first condition that blocks the merge, from the same rules as the merge function.
+struct MergeChip: View {
+    let block: MergeBlock?
+
+    var body: some View {
+        Group {
+            if let block {
+                Text(block.short).foregroundStyle(.tertiary).help("Not merged: \(block.text)")
+            } else {
+                Label("Ready to merge", systemImage: "arrow.triangle.merge")
+                    .labelStyle(BranchLabelStyle())
+                    .foregroundStyle(.green)
+                    .help("Every merge condition holds")
+            }
+        }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .frame(width: 104, alignment: .leading)
     }
 }
 

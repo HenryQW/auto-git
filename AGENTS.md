@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PR Auto-Approve: a menu bar app that starts, stops and checks the launchd job `com.henryqw.pr-autoapprove` (the script `~/.config/pr-autoapprove/pr_autoapprove.py`), edits its `config.json`, and lists the user's own open PRs. Read this file first; open other docs only for the part you need.
+Auto Git: a menu bar app that runs passes of the approve and merge functions on a timer (Swift, `gh` through `Process`), edits `~/.config/auto-git/config.json`, and lists the user's own open PRs. Read this file first; open other docs only for the part you need.
 
 ## Where things are
 
@@ -15,12 +15,12 @@ PR Auto-Approve: a menu bar app that starts, stops and checks the launchd job `c
 | Active plans (delete when done; git keeps them) | `docs/plans/` |
 | Resumable state (git-ignored) | `.context/progress.md` |
 
-Code: `Sources/PRAutoApproveCore` (models, storage, rules; no UI imports), `Sources/PRAutoApprove` (SwiftUI app). Tests: `Tests/PRAutoApproveCoreTests`.
+Code: `Sources/AutoGitCore` (models, storage, rules; no UI imports), `Sources/Auto Git` (SwiftUI app). Tests: `Tests/AutoGitCoreTests`.
 
 ## Build and test
 
 - `make test`: the only way to run tests (it passes the Swift Testing plugin path).
-- `make app`: builds and signs `.build/PR Auto-Approve.app` with the `PR Auto-Approve Self-Signed` identity when the keychain has it, else ad hoc with a warning. An ad hoc build loses every macOS permission (Input Monitoring, Accessibility, login items) at each rebuild.
+- `make app`: builds and signs `.build/Auto Git.app` with the `Auto Git Self-Signed` identity when the keychain has it, else ad hoc with a warning. An ad hoc build loses every macOS permission (Input Monitoring, Accessibility, login items) at each rebuild.
 - `make install-app`: copies the app to `~/Applications`. No root.
 - `make cert`: changes the login keychain and asks for the user's password. Agents never run it; ask the user before the first build that the user grants a permission. Never sign with another app's identity.
 - Linker "search path ... not found" warnings are harmless toolchain noise.
@@ -54,7 +54,7 @@ Code: `Sources/PRAutoApproveCore` (models, storage, rules; no UI imports), `Sour
 - Every interactive control has an accessibility name; destructive actions have text buttons.
 - Docs, plans, reports and UI copy: ASD-STE100 Simplified Technical English, no em or en dashes.
 - New decision: add a `D<n>` entry to `docs/decisions/log.md`; add an ADR only if it is hard to reverse, surprising and a real trade-off.
-- Models and rules live in `PRAutoApproveCore` with tests; views stay thin. Menus, shortcuts and toolbar buttons call the same command code.
+- Models and rules live in `AutoGitCore` with tests; views stay thin. Menus, shortcuts and toolbar buttons call the same command code.
 - Design change: show up to three mockups to choose from, with one marked as recommended (fewer when fewer real options exist). Build only after the user picks one.
 - Settings: each setting row has a one-line explanation under its name in the secondary colour. All setting labels share one maximum width, so labels and controls read as two columns.
 - Capitals: Title Case for buttons, menu items, picker options, tab names and window titles; sentence case for setting names, toggle labels, explanations, hints and status text.
@@ -63,7 +63,7 @@ Code: `Sources/PRAutoApproveCore` (models, storage, rules; no UI imports), `Sour
 
 ## Running and checking the app
 
-- For a check, run `make run-dev` in the background. It builds "PR Auto-Approve Dev" (bundle ID `com.henryqw.pr-autoapprove.app.dev`, so Spotlight never opens it instead of the installed app), runs one dev build at a time, and unregisters it when it quits. Quit it by PID (`pgrep -f "PR Auto-Approve Dev.app"`), never `pkill -x`.
+- For a check, run `make run-dev` in the background. It builds "Auto Git Dev" (bundle ID `com.henryqw.auto-git.dev`, so Spotlight never opens it instead of the installed app), runs one dev build at a time, and unregisters it when it quits. Quit it by PID (`pgrep -f "Auto Git Dev.app"`), never `pkill -x`.
 - Drive the app through System Events accessibility (`AXPress`, `click menu item`, `size of window 1`); it works in the background. Coordinate clicks do not land reliably. Re-resolve `window 1 of process` each time.
 - Screenshots: one window only (`screencapture -x -o -l <window id>`, id from `CGWindowListCopyWindowInfo`); never the full screen; delete after review.
 - Dark mode check: relaunch with `--args -AppleInterfaceStyle Dark`; never change the system appearance.
@@ -72,4 +72,4 @@ Code: `Sources/PRAutoApproveCore` (models, storage, rules; no UI imports), `Sour
 
 ## Never
 
-`git push`; sudo; `launchctl bootstrap` or `kickstart` (Start and Run Now approve real PRs; only the user clicks them); running the script without `--dry-run`; keychain changes; system settings changes; deleting outside the repo.
+`git push`; sudo; launchctl; clicking Start or Run Now, or any live pass (it approves and merges real PRs; only the user starts it); checks use Dry Run or `AutoGit --dry-run`; keychain changes; system settings changes; deleting outside the repo.

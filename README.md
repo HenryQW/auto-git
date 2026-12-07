@@ -1,6 +1,6 @@
-# PR Auto-Approve
+# Auto Git
 
-A menu bar app for the PR auto-approve job. The menu shows if the launchd job runs and what its last run did, and has Start, Stop, Run Now, Dry Run, Open Log and Settings. Settings edits the job's `config.json`. The My PRs window lists your own open PRs with CI state and approvals. The app does not approve anything itself; the job does.
+A menu bar app that automates GitHub PR chores with the `gh` CLI. While it is started, it runs a pass every 10 minutes (a setting): the approve function approves teammates' PRs that pass the rules, and the merge function (off by default) merges your own PRs when every merge condition holds. The menu has Start, Stop, Run Now, Dry Run, My PRs, Open Log and Settings. `AutoGit --dry-run` (the executable in the bundle) prints a dry pass in a terminal.
 
 ## Requirements
 
@@ -16,22 +16,23 @@ make test
 
 ## Install
 
-1. Run `make cert` one time. It adds the `PR Auto-Approve Self-Signed` code-signing certificate to your login keychain, so macOS permissions, notifications and login items keep working across builds. macOS asks for your login password. `make app` then uses it.
+1. Run `make cert` one time. It adds the `Auto Git Self-Signed` code-signing certificate to your login keychain, so macOS permissions, notifications and login items keep working across builds. macOS asks for your login password. `make app` then uses it.
 2. Run `make install-app`. It builds the app and copies it to `~/Applications`.
 
 ## What is installed where
 
 | Item | Path |
 |---|---|
-| App | `~/Applications/PR Auto-Approve.app` |
-| App settings | `defaults read com.henryqw.pr-autoapprove.app` |
-| Job config (read and written) | `~/.config/pr-autoapprove/config.json` |
-| Job log (read only) | `~/Library/Logs/pr-autoapprove.log` |
-| launchd job (loaded and unloaded, never changed) | `~/Library/LaunchAgents/com.henryqw.pr-autoapprove.plist` |
+| App | `~/Applications/Auto Git.app` |
+| App settings | `defaults read com.henryqw.auto-git` |
+| Config (sections `approve`, `merge`) | `~/.config/auto-git/config.json` |
+| Pass log | `~/Library/Logs/auto-git.log` |
+| My PRs cache | `~/Library/Caches/com.henryqw.auto-git/my-prs.json` |
+| Started state, last pass | `defaults read com.henryqw.auto-git` |
 
 ## Permissions
 
-None. The app uses `gh`, which must be signed in.
+None. Open at login uses a login item (System Settings > General > Login Items). The app uses `gh`, which must be signed in.
 
 ## Privacy
 
@@ -42,17 +43,17 @@ The app stores nothing of its own. It sends GitHub queries through `gh` (Dry Run
 - Read the logs of the last 10 minutes:
 
   ```
-  log show --predicate 'subsystem == "com.henryqw.pr-autoapprove.app"' --last 10m
+  log show --predicate 'subsystem == "com.henryqw.auto-git"' --last 10m
   ```
 
 ## Uninstall
 
 ```
-rm -rf ~/Applications/"PR Auto-Approve.app"
-defaults delete com.henryqw.pr-autoapprove.app
+rm -rf ~/Applications/"Auto Git.app"
+defaults delete com.henryqw.auto-git
 ```
 
-The job files above belong to the job, not to the app. Keep them.
+Delete the config, log and cache paths above too, if you do not keep the settings.
 
 ## License
 

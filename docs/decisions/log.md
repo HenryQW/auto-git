@@ -30,3 +30,16 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question: ask Linear for issues linked to each PR, or read keys from the PR's own text?
 - Choice: read the title, head branch and body (one GraphQL query, no Linear token). Config keys `linear_workspace` (default `acme`) and `linear_team_keys`; the script ignores both.
+
+## D7: Rename to Auto Git
+
+- Choice (user): Auto Git, `com.henryqw.auto-git`, executable `AutoGit`. Approve is one function of it; merge is the second.
+
+## D8: Passes run in the app, not in launchd and Python
+
+- Question: keep the launchd job and the Python script, or run the passes in the app?
+- Choice: in the app, in Swift, with `gh` through `Process` and one GraphQL query. Start with launchd failed when the plist moved during a rename; one process and one rule set (the Python rules ported with their tests) remove that class of failure. Cost: passes run only while the app is open, so Settings has Open at login.
+
+## D9: My PRs speed
+
+- Measured 2026-12-07: before, each refresh ran `gh auth status`, `gh api user` and the search API (about 2 s, spinner until done). Now one `viewer.pullRequests` query with the account in it; `gh auth status` only after a failure; the last list shows at once from memory or the cache file. The query takes about 1.6 to 2 s; `mergeStateStatus` costs about 0.5 s of it.

@@ -9,8 +9,6 @@ final class PRsModel {
     var updated: Date?
     var error: String?
     var loading = false
-    /// The row under the pointer; kept here because a view cannot own state without @State.
-    var hovered: URL?
     var config = ConfigFields()
     var github: GitHubState?
     @ObservationIgnored private let store: SharedStore
@@ -57,130 +55,67 @@ final class PRsModel {
     }
 }
 
-struct MyPRsView: View {
+/// My PRs: Ready to merge, Waiting and Drafts (PRS-1). The toolbar has Refresh and the GitHub account (GH-1).
+struct MyPRsPage: View {
     @Bindable var model: PRsModel
+    let list: PRListState
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let error = model.error {
-                Text(error)
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                Divider()
-            }
-            if let github = model.github, !(github.isSignedIn) {
-                GitHubProblemView(state: github)
-            } else if model.prs.isEmpty {
-                if model.updated == nil && model.error == nil {
-                    ProgressView().frame(maxHeight: .infinity)
-                } else {
-                    ContentUnavailableView("No Open PRs", systemImage: "arrow.triangle.pull").frame(maxHeight: .infinity)
-                }
+        // A gh problem (GH-2) takes the place of the list, also over the PRs of the last save.
+        let problem = model.github.flatMap { $0.isSignedIn ? nil : $0 }
+        PRListView(title: "My PRs", subtitle: model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "",
+                   sections: problem == nil ? PRList.myPRs(model.prs, config: model.config) : [], state: list) {
+            if let problem {
+                GitHubProblemView(state: problem)
+            } else if model.updated == nil && model.error == nil {
+                ProgressView()
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(model.prs) { PRRow(pr: $0, model: model) }
-                    }
-                    .padding(6)
-                }
+                ContentUnavailableView("No Open PRs", systemImage: "arrow.triangle.pull")
             }
         }
-        .frame(minWidth: 560, minHeight: 200)
-        .navigationSubtitle(model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
         .toolbar {
-            if case .signedIn(let user) = model.github {
-                ToolbarItem(placement: .navigation) { AccountBadge(user: user) }
+            if model.loading {
+                ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
             }
-            ToolbarItem {
-                if model.loading { ProgressView().controlSize(.small) }
-            }
-            ToolbarItem {
+            ToolbarItem(placement: .primaryAction) {
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
                     .keyboardShortcut("r")
                     .disabled(model.loading)
-                    .help("Load the PRs again")
+                    .help("Load the PRs again (⌘R)")
             }
+            if let user = model.github?.user {
+                ToolbarItem(placement: .primaryAction) { AccountBadge(user: user) }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let error = model.error { ErrorLine(text: error) }
         }
         .onAppear { Task { await model.refresh() } }
     }
 }
 
-/// One dense line: CI dot, title, repo and number, base branch, approvals, age.
-struct PRRow: View {
-    let pr: PullRequest
-    @Bindable var model: PRsModel
+/// An error over a list: a red mark and selectable text (GEN-3).
+struct ErrorLine: View {
+    let text: String
 
     var body: some View {
-        HStack(spacing: 8) {
-                CIDot(state: pr.ci)
-                Image(systemName: pr.isDraft ? "circle.dashed" : "arrow.triangle.pull")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 14)
-                Text(pr.title)
-                    .foregroundStyle(pr.isDraft ? .secondary : .primary)
-                    .lineLimit(1)
-                // No workspace, no link: a chip that cannot open is not shown.
-                ForEach(pr.linearKeys, id: \.self) { key in
-                    LinearKeys.url(for: key, workspace: model.config.linearWorkspace).map { LinearChip(key: key, url: $0) }
-                }
-                Spacer(minLength: 12)
-                MergeChip(block: MergeRules.block(pr, settings: model.config.merge))
-                Text(verbatim: "\(pr.repo.split(separator: "/").last ?? "")#\(pr.number)")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .frame(width: 170, alignment: .trailing)
-                Label(pr.base, systemImage: "arrow.branch")
-                    .labelStyle(BranchLabelStyle())
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .frame(width: 96, alignment: .leading)
-                ReviewBadge(decision: pr.reviewDecision, approvals: pr.approvals)
-                    .frame(width: 52, alignment: .leading)
-                Text(verbatim: Self.age(pr.updatedAt))
-                    .foregroundStyle(.tertiary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .frame(width: 36, alignment: .trailing)
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityLabel("Error")
+                Text(text).textSelection(.enabled)
+                Spacer(minLength: 0)
             }
-            .font(.system(size: 12))
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(model.hovered == pr.id ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 6))
-            .contentShape(.rect)
-        // A tap gesture, not a Button, so the Linear chips inside stay their own buttons.
-        .onTapGesture { NSWorkspace.shared.open(pr.url) }
-        .onHover { inside in
-            if inside { model.hovered = pr.id } else if model.hovered == pr.id { model.hovered = nil }
-        }
-        .help("\(pr.repo)#\(pr.number) into \(pr.base). Click to open on GitHub.")
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(pr.title), \(pr.repo) number \(pr.number)\(pr.isDraft ? ", draft" : "")")
-        .accessibilityValue("CI \(pr.ci.rawValue), \(pr.approvals) approvals, into \(pr.base)")
-        .accessibilityAddTraits(.isLink)
-        .accessibilityAction { NSWorkspace.shared.open(pr.url) }
-    }
-}
-
-extension PRRow {
-    /// Compact age, for example "5m", "4h", "3d". The full date is in the PR on GitHub.
-    static func age(_ date: Date, now: Date = Date()) -> String {
-        let s = max(0, Int(now.timeIntervalSince(date)))
-        return switch s {
-        case ..<60: "now"
-        case ..<3600: "\(s / 60)m"
-        case ..<86_400: "\(s / 3600)h"
-        default: "\(s / 86_400)d"
+            .font(.callout)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            Divider()
         }
     }
 }
 
 extension GitHubState {
-    var isSignedIn: Bool { if case .signedIn = self { true } else { false } }
+    var isSignedIn: Bool { user != nil }
+    var user: GitHubUser? { if case .signedIn(let user) = self { user } else { nil } }
 
     /// One warning line for the menu; nil when signed in.
     var menuWarning: String? {
@@ -204,7 +139,7 @@ struct AccountBadge: View {
                     image.resizable()
                 } else {
                     Text(user.login.prefix(1).uppercased())
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.quaternary)
@@ -263,99 +198,3 @@ struct GitHubProblemView: View {
     }
 }
 
-/// "Ready to merge", or the first condition that blocks the merge, from the same rules as the merge function.
-struct MergeChip: View {
-    let block: MergeBlock?
-
-    var body: some View {
-        Group {
-            if let block {
-                Text(block.short).foregroundStyle(.tertiary).help("Not merged: \(block.text)")
-            } else {
-                Label("Ready to merge", systemImage: "arrow.triangle.merge")
-                    .labelStyle(BranchLabelStyle())
-                    .foregroundStyle(.green)
-                    .help("Every merge condition holds")
-            }
-        }
-        .font(.system(size: 11))
-        .lineLimit(1)
-        .frame(width: 104, alignment: .leading)
-    }
-}
-
-/// A small muted key that opens the Linear issue.
-struct LinearChip: View {
-    let key: String
-    let url: URL
-
-    var body: some View {
-        Button(key) { NSWorkspace.shared.open(url) }
-            .buttonStyle(.plain)
-            .font(.system(size: 10, weight: .medium))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(.quaternary, in: .rect(cornerRadius: 4))
-            .fixedSize()
-            .help("Open \(key) in Linear")
-            .accessibilityLabel("Linear issue \(key)")
-    }
-}
-
-struct BranchLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) {
-            configuration.icon.font(.system(size: 9))
-            configuration.title
-        }
-    }
-}
-
-/// A small coloured symbol; the shape differs too, so colour is not the only cue.
-struct CIDot: View {
-    let state: CIState
-
-    var body: some View {
-        let (symbol, color): (String, Color) = switch state {
-        case .passing: ("circle.fill", .green)
-        case .failing: ("xmark.circle.fill", .red)
-        case .pending: ("circle.dotted", .orange)
-        case .none: ("circle", .secondary)
-        }
-        Image(systemName: symbol)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(color)
-            .frame(width: 10)
-            .help("CI \(state.rawValue)")
-    }
-}
-
-/// A compact capsule: a check and the number of approvals. Changes requested shows as an orange mark.
-struct ReviewBadge: View {
-    let decision: String?
-    let approvals: Int
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if approvals > 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
-                    Text("\(approvals)").monospacedDigit()
-                }
-                .font(.system(size: 11))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(.quaternary, in: .capsule)
-                .foregroundStyle(decision == "APPROVED" ? .green : .secondary)
-            }
-            if decision == "CHANGES_REQUESTED" {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.orange)
-                    .help("Changes requested")
-            }
-        }
-    }
-}

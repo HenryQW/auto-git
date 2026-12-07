@@ -43,10 +43,11 @@ private let day: TimeInterval = 86_400
 
 private func candidate(_ number: Int) -> ApproveCandidate {
     ApproveCandidate(number: number, url: URL(string: "https://github.com/acme/api/pull/\(number)")!, repo: "acme/api",
-                     author: "alice", isDraft: false, base: "dev", latestReviews: [], checks: [])
+                     author: "alice", isDraft: false, base: "dev", latestReviews: [], checks: [], title: "Add audit log export")
 }
 
-private let skip = Pass.Action.skip(url: URL(string: "https://github.com/acme/web/pull/9")!, who: "bob", reason: "draft")
+private let skip = Pass.Action.skip(url: URL(string: "https://github.com/acme/web/pull/9")!, who: "bob", reason: "draft",
+                                    title: "Fix typo in onboarding copy")
 
 private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? = "PENDING", approvals: Int = 0) -> PullRequest {
     PullRequest(repo: repo, number: number, title: "ABC-1 Add a thing", url: URL(string: "https://github.com/\(repo)/pull/\(number)")!,
@@ -82,7 +83,7 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
     let store = try ActionStore(path: path)
     #expect(store.movedAside == nil)
     let at = { (minute: Double, second: Double) in t0.addingTimeInterval(minute * 60 + second) }
-    let pass = { (id: Int64, start: Double, end: Double, source: PassSource, dry: Bool, counts: [LogLine.Kind: Int]) in
+    let pass = { (id: Int64, start: Double, end: Double, source: PassSource, dry: Bool, counts: [PassSummary.Kind: Int]) in
         PassSummary(id: id, started: at(start, 0), finished: at(start, end), source: source, trigger: nil, dryRun: dry,
                     error: nil, counts: counts)
     }
@@ -168,6 +169,13 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
     #expect(records[1].headSHA == "abc123")
     #expect(records[2].repo == "acme/web" && records[2].number == 9)
     #expect(records[4].ok == false && records[4].detail == "status 1: HTTP 422")
+    // Activity reads the PR facts back from `data`.
+    #expect(try store.actions(passID: live).map(\.info) == [
+        ActionInfo(title: "Add audit log export", author: "alice"), ActionInfo(title: "ABC-1 Add a thing"),
+        ActionInfo(title: "Fix typo in onboarding copy", author: "bob", reason: "draft"),
+        ActionInfo(title: "Fix typo in onboarding copy", author: "bob", reason: "draft"),
+        ActionInfo(title: "Add audit log export", author: "alice"),
+    ])
 
     // A later live pass that found nothing, and a later dry run.
     let empty = try store.beginPass(source: .app, trigger: .schedule, dryRun: false, at: t0.addingTimeInterval(600))
@@ -179,6 +187,8 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
     #expect(last.id == live && last.started == t0 && last.finished == t0.addingTimeInterval(2) && last.trigger == .schedule)
     #expect(last.countsText == "1 approved, 1 merged, 2 skipped, 1 error")
     #expect(try store.lastLivePassStart() == t0.addingTimeInterval(600))
+    #expect(try store.passes(limit: 10, dryRun: true).map(\.id) == [dry])
+    #expect(try store.passes(limit: 10, dryRun: false).map(\.id) == [empty, live])
 
     // A live pass that failed before any action is the last one, with one error.
     let failed = try store.beginPass(source: .app, trigger: .runNow, dryRun: false, at: t0.addingTimeInterval(1200))

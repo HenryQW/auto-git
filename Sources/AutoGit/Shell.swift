@@ -28,7 +28,7 @@ enum Shell {
     }
 }
 
-/// A plain alert. The app has no Dock icon, so it comes to the front first.
+/// A plain alert. Without the Auto Git window the app has no Dock icon, so it comes to the front first.
 @MainActor func showAlert(_ title: String, _ message: String) {
     NSApp.activate(ignoringOtherApps: true)
     let alert = NSAlert()
@@ -41,7 +41,8 @@ enum Paths {
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static let config = home.appending(path: ".config/auto-git/config.json")
     static let log = home.appending(path: "Library/Logs/auto-git.log")
-    static let store = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    /// Demo mode uses a placeholder record in the temp folder, never the user's.
+    static let store = Demo.isOn ? Demo.store : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appending(path: "Auto Git/auto-git.sqlite")
 }
 
@@ -62,6 +63,8 @@ enum GitHub {
 
     /// One GraphQL call. `gh auth status` runs only when the call fails, to tell "not signed in" from other errors.
     static func fetch(config c: ConfigFields, withApprove: Bool) async -> Fetch {
+        // Demo mode runs no gh.
+        if Demo.isOn { return Fetch(state: .signedIn(Demo.user), snapshot: Demo.snapshot(now: Date())) }
         let env = environment
         var f = Fetch()
         f.gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:))
@@ -86,6 +89,7 @@ enum GitHub {
 
     /// Runs one write (`gh pr review` or `gh pr merge`). Returns the error text, or nil.
     static func write(_ gh: String, _ args: [String]) async -> String? {
+        if Demo.isOn { return "Demo mode writes nothing to GitHub." }
         do {
             let r = try await Shell.run(gh, args, env: environment)
             return r.status == 0 ? nil : "status \(r.status): \(String(r.message.prefix(300)))"
@@ -95,8 +99,9 @@ enum GitHub {
     }
 }
 
-/// Reads config.json; nil and an error text when it cannot.
+/// Reads config.json; nil and an error text when it cannot. Demo mode reads no file.
 func loadConfig() -> (ConfigFields, String?) {
+    if Demo.isOn { return (Demo.config, nil) }
     do {
         return (try ConfigDocument.load(from: Paths.config).fields, nil)
     } catch {

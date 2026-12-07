@@ -65,7 +65,7 @@ public enum GitHubData {
         let approve = withApprove ? """
           search(query: $q, type: ISSUE, first: 100) {
             nodes { ... on PullRequest {
-              number url isDraft baseRefName author { login } repository { nameWithOwner }
+              number title url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
               latestReviews(first: 100) { nodes { author { login } state } }
               commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
                 __typename ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } }
@@ -96,6 +96,12 @@ public enum GitHubData {
         public let user: GitHubUser
         public let prs: [PullRequest]
         public let approveCandidates: [ApproveCandidate]
+
+        public init(user: GitHubUser, prs: [PullRequest], approveCandidates: [ApproveCandidate]) {
+            self.user = user
+            self.prs = prs
+            self.approveCandidates = approveCandidates
+        }
     }
 
     public struct QueryError: LocalizedError {
@@ -143,6 +149,8 @@ public enum GitHubData {
         /// A search hit; empty for a hit that is not a PR, so every field is optional.
         struct Theirs: Decodable {
             let number: Int?
+            let title: String?
+            let updatedAt: Date?
             let url: URL?
             let isDraft: Bool?
             let baseRefName: String?
@@ -195,7 +203,8 @@ public enum GitHubData {
             return ApproveCandidate(
                 number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
                 latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },
-                checks: n.commits?.nodes.last?.commit.statusCheckRollup?.contexts.nodes ?? [])
+                checks: n.commits?.nodes.last?.commit.statusCheckRollup?.contexts.nodes ?? [],
+                title: n.title ?? "", updatedAt: n.updatedAt)
         }
         return Snapshot(user: GitHubUser(login: v.login, avatarURL: v.avatarUrl), prs: prs, approveCandidates: candidates)
     }

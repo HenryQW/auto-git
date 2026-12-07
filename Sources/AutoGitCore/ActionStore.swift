@@ -22,12 +22,17 @@ public struct ActionRecord: Equatable, Sendable {
     public var ok: Bool
     /// The log line, or the error text.
     public var detail: String
-    /// Kind-specific JSON; nil when none.
+    /// Kind-specific JSON; nil when none. Approve, merge and skip rows hold an `ActionInfo`.
     public var data: String?
 
     public var url: URL? {
         guard let repo, let number else { return nil }
         return URL(string: "https://github.com/\(repo)/pull/\(number)")
+    }
+
+    /// The PR facts in `data`; nil on rows written before passes stored them.
+    public var info: ActionInfo? {
+        data.flatMap { try? JSONDecoder().decode(ActionInfo.self, from: Data($0.utf8)) }
     }
 
     public init(passID: Int64, at: Date, kind: Kind, repo: String?, number: Int?, headSHA: String?,
@@ -44,19 +49,44 @@ public struct ActionRecord: Equatable, Sendable {
     }
 }
 
+/// The PR facts of an approve, merge or skip row, as JSON in `actions.data`, so Activity can show the row without GitHub.
+public struct ActionInfo: Codable, Equatable, Sendable {
+    public var title: String
+    /// The PR's author; nil on the user's own PRs (merge rows and merge skips).
+    public var author: String?
+    /// Why a skip skipped; nil on other rows.
+    public var reason: String?
+
+    public init(title: String, author: String? = nil, reason: String? = nil) {
+        self.title = title
+        self.author = author
+        self.reason = reason
+    }
+
+    var json: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return String(decoding: (try? encoder.encode(self)) ?? Data(), as: UTF8.self)
+    }
+}
+
 extension Pass.Action {
     /// The row for this action. `error` is the failed write's text; nil means it succeeded (or a dry run).
     public func record(passID: Int64, error: String?, at: Date, dryRun: Bool) -> ActionRecord {
-        let (kind, repo, number, sha): (ActionRecord.Kind, String?, Int?, String?) = switch self {
-        case .approve(let pr): (.approve, pr.repo, pr.number, nil)
-        case .merge(let pr, _): (.merge, pr.repo, pr.number, pr.headOid)
-        // A skip has only the URL: github.com/<owner>/<repo>/pull/<n>.
-        case .skip(let url, _, _): (.skip, url.pathComponents.count >= 5 ? url.pathComponents[1...2].joined(separator: "/") : nil,
-                                    Int(url.lastPathComponent), nil)
+        let (kind, repo, number, sha, info): (ActionRecord.Kind, String?, Int?, String?, ActionInfo) = switch self {
+        case .approve(let pr): (.approve, pr.repo, pr.number, nil, ActionInfo(title: pr.title, author: pr.author))
+        case .merge(let pr, _): (.merge, pr.repo, pr.number, pr.headOid, ActionInfo(title: pr.title))
+        case .skip(let url, let who, let reason, let title):
+            (.skip, pullRef(url).repo, pullRef(url).number, nil, ActionInfo(title: title, author: who == "merge" ? nil : who, reason: reason))
         }
         return ActionRecord(passID: passID, at: at, kind: kind, repo: repo, number: number, headSHA: sha,
-                            ok: error == nil, detail: error ?? line(done: !dryRun), data: nil)
+                            ok: error == nil, detail: error ?? line(done: !dryRun), data: info.json)
     }
+}
+
+/// The repo and number of a PR URL: github.com/<owner>/<repo>/pull/<n>.
+func pullRef(_ url: URL) -> (repo: String?, number: Int?) {
+    (url.pathComponents.count >= 5 ? url.pathComponents[1...2].joined(separator: "/") : nil, Int(url.lastPathComponent))
 }
 
 /// One change of a stored PR: a row of `pr_events`. `old` and `new` are the column values as text.
@@ -227,9 +257,9 @@ public final class ActionStore {
         try Statement(db, "SELECT max(started_at) FROM passes WHERE dry_run = 0").first { $0.date(0) } ?? nil
     }
 
-    /// The latest passes, newest first.
-    public func passes(limit: Int) throws -> [PassSummary] {
-        try summaries(where: "1", limit: limit)
+    /// The latest passes, newest first; only live or only dry-run passes when `dryRun` is set.
+    public func passes(limit: Int, dryRun: Bool? = nil) throws -> [PassSummary] {
+        try summaries(where: dryRun.map { "dry_run = \($0 ? 1 : 0)" } ?? "1", limit: limit)
     }
 
     /// The actions of one pass, oldest first.

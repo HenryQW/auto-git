@@ -2,7 +2,10 @@
 
 Goal: every list and setting in one "Auto Git" window with a sidebar, one reusable list view, and an Activity page that reads SQLite and replaces Open Log. Mockup A in `.context/mockups/index.html` (local, git-ignored) and the scan in `.context/mockups/scan.md` are the reference. Delete this plan when done.
 
-## Slice 1: window, list view, Activity (one commit)
+## Slice 1: window, list view, Activity (one commit): done
+
+Done 2026-12-08. Choices the plan did not settle: D16. Requirements: WIN, LST, DRY, ACT, MNU.
+
 
 - Demo mode first (AGENTS.md): `--demo` shows fixed placeholder data (owner acme, alice, bob, carol, ABC-12), reads and writes no real data or settings, runs no `gh`; `--demo-scene <my-prs|dry-run|activity|settings>` opens that page, and the window stays open.
 - One `Window("Auto Git", id: "main")` with `NavigationSplitView`: sidebar sections "Pull requests" (My PRs, Dry Run, Activity) and "Settings" (the current Settings form as one page in this slice). Sidebar 230 pt: head with the app icon, name and version; foot with Report a Bug (opens a new GitHub issue on HenryQW/auto-git) and the author line. Remove the Dry Run and My PRs `Window` scenes. Keep the `Settings` scene only as a route: Command-comma opens the main window on Settings.

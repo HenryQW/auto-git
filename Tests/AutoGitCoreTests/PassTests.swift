@@ -35,7 +35,7 @@ private func config(approve: Bool = true, merge: Bool = false) -> ConfigFields {
     let actions = Pass.plan(snapshot(), config: config(approve: false, merge: true))
     #expect(actions.map { $0.line(done: true) } == [
         "merged https://github.com/o/r/pull/7 (merge)",
-        "skip https://github.com/o/r/pull/8 (merge): review decision REVIEW_REQUIRED",
+        "skip https://github.com/o/r/pull/8 (merge): needs approval",
     ])
     guard case .merge(_, let args) = actions[0] else { Issue.record(); return }
     #expect(args.contains("--match-head-commit"))
@@ -51,12 +51,6 @@ private func config(approve: Bool = true, merge: Bool = false) -> ConfigFields {
     c.approve.authors = []
     #expect(!Pass.approveRuns(c.approve, includeOff: true))
     #expect(Pass.plan(snapshot(), config: c).isEmpty)
-}
-
-@Test func linesParseBack() throws {
-    let line = Pass.stamp(Date(timeIntervalSince1970: 0)) + " " + Pass.Action.merge(mergeablePR(), arguments: []).line(done: true)
-    let parsed = try #require(LogLine.parse(Substring(line)))
-    #expect(parsed.kind == .merged)
 }
 
 @Test func nextDueAddsInterval() {

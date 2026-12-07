@@ -1,0 +1,131 @@
+import AppKit
+import AutoGitCore
+
+/// Demo mode, for screenshots and UI checks with no user and no real data. `--demo` shows fixed placeholder data (owner
+/// acme; alice is the user, bob and carol are teammates), runs no `gh`, writes nothing to GitHub, and reads or saves no
+/// real data or settings: the record is a new placeholder file in the temp folder, and config.json is not read.
+/// `--demo-scene <my-prs|dry-run|activity|settings>` opens the Auto Git window on that page after launch; it stays open.
+/// `--demo-appearance light|dark` sets the appearance (`-AppleInterfaceStyle Light` does not override a dark system).
+enum Demo {
+    static let isOn = CommandLine.arguments.contains("--demo")
+    static let store = FileManager.default.temporaryDirectory.appending(path: "auto-git-demo.sqlite")
+    static let user = GitHubUser(login: "alice", avatarURL: nil)
+
+    private static var scene: String? { argument("--demo-scene") }
+
+    private static func argument(_ name: String) -> String? {
+        let args = CommandLine.arguments
+        return args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+    }
+
+    /// Approve is off, so Dry Run shows its note and grey marks; merge is on.
+    static var config: ConfigFields {
+        var c = ConfigFields()
+        c.approve.enabled = false
+        c.approve.authors = ["bob", "carol"]
+        c.approve.owners = ["acme"]
+        c.approve.approveWithoutChecks = true
+        c.merge.enabled = true
+        c.merge.deleteBranch = true
+        c.linearWorkspace = "acme"
+        return c
+    }
+
+    /// The user's open PRs (one of each state) and the teammates' PRs that the approve function looks at.
+    static func snapshot(now: Date) -> GitHubData.Snapshot {
+        func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
+        let prs = [
+            mine("acme/api", 1234, "Add retry to webhook sender", ago(120), approvals: 2, keys: ["ABC-12"]),
+            mine("acme/api", 1229, "Move billing jobs to the new queue", ago(25), rollup: "PENDING", review: "REVIEW_REQUIRED",
+                 approvals: 1, keys: ["ABC-15"]),
+            mine("acme/web", 881, "Fix date picker in Safari", ago(1500), base: "develop", rollup: "FAILURE",
+                 review: "CHANGES_REQUESTED"),
+            mine("acme/infra", 77, "Bump Terraform provider to 5.2", ago(180), review: "REVIEW_REQUIRED", approvals: 1),
+            mine("acme/web", 876, "Cache feature flags per request", ago(360), mergeState: "BEHIND", approvals: 2),
+            mine("acme/api", 1240, "Try a new search index", ago(7200), draft: true, rollup: nil, review: "REVIEW_REQUIRED",
+                 keys: ["ABC-21"]),
+        ]
+        let green = [Check("CheckRun", status: "COMPLETED", conclusion: "SUCCESS")]
+        let candidates = [
+            theirs("acme/api", 1251, "Add audit log export", "bob", ago(40), checks: green),
+            theirs("acme/web", 890, "Fix typo in onboarding copy", "carol", ago(60)),
+            theirs("acme/web", 893, "Draft the new pricing page", "carol", ago(300), draft: true),
+            theirs("acme/api", 1249, "Update the README badges", "bob", ago(90), checks: green, approvedByMe: true),
+        ]
+        return GitHubData.Snapshot(user: user, prs: prs, approveCandidates: candidates)
+    }
+
+    static func removeStore() {
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: store.path + suffix) }
+    }
+
+    /// Live passes for Activity: one with a merge, approvals and skips; one with only skips; one that failed; one from
+    /// yesterday. And one dry run.
+    static func seed(_ s: ActionStore, now: Date) throws {
+        let snap = snapshot(now: now)
+        let merged = mine("acme/api", 1220, "Add rate limits to the export API", now, approvals: 2, keys: ["ABC-9"])
+        let older = mine("acme/web", 860, "Remove the old checkout flow", now, approvals: 1)
+        var c = config
+        c.approve.enabled = true
+        let skips = Pass.plan(snap, config: c).filter { if case .skip = $0 { true } else { false } }
+        func pass(_ minutesAgo: Double, _ trigger: PassTrigger, dryRun: Bool = false, error: String? = nil, _ actions: [Pass.Action]) throws {
+            let at = now.addingTimeInterval(-minutesAgo * 60)
+            let id = try s.beginPass(source: .app, trigger: trigger, dryRun: dryRun, at: at)
+            for a in actions { try s.insert(a.record(passID: id, error: nil, at: at.addingTimeInterval(2), dryRun: dryRun)) }
+            try s.finishPass(id, at: at.addingTimeInterval(3), error: error)
+        }
+        try pass(1500, .schedule, [.merge(older, arguments: [])] + skips)
+        try pass(80, .dryRun, dryRun: true, Pass.plan(snap, config: c, includeOff: true))
+        try pass(23, .runNow, error: "gh: HTTP 502 from api.github.com. The next pass runs in 10 min.", [])
+        try pass(13, .schedule, skips)
+        try pass(3, .schedule, [.merge(merged, arguments: []), .approve(snap.approveCandidates[0]), .approve(snap.approveCandidates[1])]
+                 + skips)
+    }
+
+    /// After launch: opens the scene's page through the same menu command as the user (View menu, or Settings…).
+    @MainActor static func start(_ model: AppModel) {
+        guard isOn else { return }
+        switch argument("--demo-appearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+        guard let scene, let page = Page(rawValue: scene) else { return }
+        if page == .dryRun { model.dryRun.run() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            MainActor.assumeIsolated {
+                guard let (menu, index) = menuItem(page == .settings ? "," : String(page.key.character), in: NSApp.mainMenu) else {
+                    showAlert("Demo Scene Not Opened", "No menu item opens \(scene).")
+                    return
+                }
+                menu.performActionForItem(at: index)
+            }
+        }
+    }
+
+    /// The Command-key item with this key equivalent, in the menu or its submenus.
+    @MainActor private static func menuItem(_ key: String, in menu: NSMenu?) -> (NSMenu, Int)? {
+        guard let menu else { return nil }
+        for (i, item) in menu.items.enumerated() {
+            if item.keyEquivalent == key && item.keyEquivalentModifierMask == .command { return (menu, i) }
+            if let found = menuItem(key, in: item.submenu) { return found }
+        }
+        return nil
+    }
+
+    private static func mine(_ repo: String, _ number: Int, _ title: String, _ updated: Date, base: String = "dev", draft: Bool = false,
+                             rollup: String? = "SUCCESS", review: String? = "APPROVED", mergeState: String = "CLEAN",
+                             approvals: Int = 0, keys: [String] = []) -> PullRequest {
+        PullRequest(repo: repo, number: number, title: title, url: URL(string: "https://github.com/\(repo)/pull/\(number)")!, base: base,
+                    isDraft: draft, updatedAt: updated, reviewDecision: review, approvals: approvals, rollupState: rollup,
+                    linearKeys: keys, headOid: "0000000", mergeStateStatus: mergeState, unresolvedThreads: 0, labels: [],
+                    defaultMergeMethod: "SQUASH")
+    }
+
+    private static func theirs(_ repo: String, _ number: Int, _ title: String, _ author: String, _ updated: Date, draft: Bool = false,
+                               checks: [Check] = [], approvedByMe: Bool = false) -> ApproveCandidate {
+        ApproveCandidate(number: number, url: URL(string: "https://github.com/\(repo)/pull/\(number)")!, repo: repo, author: author,
+                         isDraft: draft, base: "dev", latestReviews: approvedByMe ? [.init(login: user.login, state: "APPROVED")] : [],
+                         checks: checks, title: title, updatedAt: updated)
+    }
+}

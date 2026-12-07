@@ -16,7 +16,7 @@ private func mine(_ n: Int, updated: String, archived: Bool = false, reviews: St
 }
 
 private let theirs = """
-{"number": 3, "url": "https://github.com/o/r/pull/3", "isDraft": false, "baseRefName": "dev", "author": {"login": "alice"},
+{"number": 3, "title": "Add audit log export", "updatedAt": "2026-12-07T09:00:00Z", "url": "https://github.com/o/r/pull/3", "isDraft": false, "baseRefName": "dev", "author": {"login": "alice"},
  "repository": {"nameWithOwner": "o/r"}, "latestReviews": {"nodes": [{"author": {"login": "me"}, "state": "COMMENTED"}]},
  "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
    {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}]}}}}]}}
@@ -65,6 +65,7 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     let c = try #require(snap.approveCandidates.first)
     #expect(snap.approveCandidates.count == 1)
     #expect(c.author == "alice" && c.repo == "o/r" && c.checks.count == 1)
+    #expect(c.title == "Add audit log export" && c.updatedAt == Date(timeIntervalSince1970: 1796634000))
     #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
 }
 

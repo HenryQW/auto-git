@@ -5,7 +5,7 @@ Approves teammates' PRs, merges my own when they are ready, and lists my open PR
 ## Passes
 
 **Pass**:
-One run of the functions that are on: one GitHub query, then the approvals and merges it allows, each written to the log.
+One run of the functions that are on: one GitHub query, then the approvals and merges it allows, each written to the record and the log.
 _Avoid_: job, run
 
 **Function**:
@@ -16,11 +16,19 @@ Started means passes run every interval while the app is open; Stopped means no 
 _Avoid_: running, loaded
 
 **Dry run**:
-A pass with no writes; functions that are off run too, marked "[function off]".
+A pass with no writes; functions that are off run too. The Dry Run page says so in the section header ("Auto approve is off"); `AutoGit --dry-run` marks their lines "[function off]".
 
 **Record**:
 The SQLite file of passes, their actions, the user's PRs and the PR events (ADR 0002). The app is its only writer.
 _Avoid_: database, cache, history
+
+**Auto Git window**:
+The one window of the app: a sidebar with My PRs, Dry Run, Activity and Settings (D15).
+_Avoid_: main window, Settings window
+
+**Activity**:
+The page that lists the passes in the record and their actions. It replaces Open Log.
+_Avoid_: history, log
 
 **Ready to merge**:
 Every merge condition holds: not a draft, base in the merge bases, CI green, review decision APPROVED, merge state CLEAN, no unresolved review thread, the required label if one is set.

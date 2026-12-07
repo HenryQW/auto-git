@@ -16,13 +16,19 @@ final class SettingsModel {
     let teams = ListEditorModel()
     let mergeBases = ListEditorModel()
     /// Open at login, from the system's login item record for this app.
-    var openAtLogin = SMAppService.mainApp.status == .enabled
+    var openAtLogin = false
 
     var isDirty: Bool { fields != saved }
 
-    /// Reads config.json again. Unsaved edits stay, so reopening the window does not lose them.
+    /// Reads config.json again. Unsaved edits stay, so reopening the window does not lose them. Demo mode shows its
+    /// placeholder settings and reads no file.
     func load() {
+        openAtLogin = !Demo.isOn && SMAppService.mainApp.status == .enabled
         guard !isDirty else { return }
+        if Demo.isOn {
+            (fields, saved, loadError) = (Demo.config, Demo.config, nil)
+            return
+        }
         do {
             let d = try ConfigDocument.load(from: Paths.config)
             doc = d
@@ -36,6 +42,7 @@ final class SettingsModel {
     }
 
     func setOpenAtLogin(_ on: Bool) {
+        guard !Demo.isOn else { return }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
@@ -49,6 +56,10 @@ final class SettingsModel {
     }
 
     func save() {
+        if Demo.isOn {
+            saved = fields
+            return
+        }
         guard let doc else { return }
         do {
             try doc.save(fields, to: Paths.config)
@@ -78,9 +89,8 @@ struct SettingsView: View {
 
     @Bindable var model: SettingsModel
 
+    /// The current settings form as one page of the Auto Git window (D15); slice 2 splits it into pages.
     var body: some View {
-        // The author line at the foot of Settings, in every HenryQW app. A Form ignores a bottom safe-area inset
-        // and scrolls under it, so the signature goes below the form.
         VStack(spacing: 0) {
             if let error = model.loadError {
                 ContentUnavailableView("Cannot Read Settings", systemImage: "exclamationmark.triangle", description: Text(error))
@@ -172,10 +182,11 @@ struct SettingsView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
             }
-            Signature()
         }
-        .frame(width: 480, height: 640)
-        .onAppear { model.load(); model.openAtLogin = SMAppService.mainApp.status == .enabled }
+        .navigationTitle("Settings")
+        // The file that Save writes.
+        .navigationSubtitle("~/.config/auto-git/config.json")
+        .onAppear { model.load() }
     }
 }
 
@@ -243,28 +254,5 @@ struct ListEditor: View {
     private func remove() {
         items.removeAll { model.selection.contains($0) }
         model.selection = []
-    }
-}
-
-/// The author's picture and line; "Henry" is a link to henry.wang in the site's cobalt (Evidence Blue in dark mode).
-struct Signature: View {
-    /// henry.wang's Decisive Cobalt, oklch(0.488 0.217 264.4); in dark mode its Evidence Blue, oklch(0.77 0.116 264.4).
-    private static let cobalt = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0x8F / 255, green: 0xB3 / 255, blue: 1, alpha: 1)
-            : NSColor(srgbRed: 0x1D / 255, green: 0x4E / 255, blue: 0xD8 / 255, alpha: 1)
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Bundle.main.image(forResource: "henry").map { Image(nsImage: $0).resizable().frame(width: 24, height: 24).clipShape(.circle) }
-            Text("Made with [Henry](https://henry.wang) by AI 🤖.").font(.caption).lineLimit(1).fixedSize()
-                .tint(Color(nsColor: Self.cobalt))
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5))
-        .padding(.horizontal, 20)
-        .padding(.bottom, 12)
     }
 }

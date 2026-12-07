@@ -5,14 +5,15 @@ public enum Pass {
     public enum Action: Equatable, Sendable {
         case approve(ApproveCandidate)
         case merge(PullRequest, arguments: [String])
-        case skip(url: URL, who: String, reason: String)
+        /// `who`: the author of a teammate's PR, or "merge" for the user's own PR.
+        case skip(url: URL, who: String, reason: String, title: String)
 
         /// The log line without the stamp. `done` is false for a dry run.
         public func line(done: Bool) -> String {
             switch self {
             case .approve(let pr): "\(done ? "approved" : "would approve") \(pr.url) (\(pr.author))"
             case .merge(let pr, _): "\(done ? "merged" : "would merge") \(pr.url) (merge)"
-            case .skip(let url, let who, let reason): "skip \(url) (\(who)): \(reason)"
+            case .skip(let url, let who, let reason, _): "skip \(url) (\(who)): \(reason)"
             }
         }
     }
@@ -28,7 +29,7 @@ public enum Pass {
         if approveRuns(c.approve, includeOff: includeOff) {
             for pr in snap.approveCandidates {
                 if let why = ApproveRules.decide(pr, me: snap.user.login, settings: c.approve) {
-                    out.append(.skip(url: pr.url, who: pr.author, reason: why))
+                    out.append(.skip(url: pr.url, who: pr.author, reason: why, title: pr.title))
                 } else {
                     out.append(.approve(pr))
                 }
@@ -37,7 +38,7 @@ public enum Pass {
         if c.merge.enabled || includeOff {
             for pr in snap.prs {
                 if let block = MergeRules.block(pr, settings: c.merge) {
-                    out.append(.skip(url: pr.url, who: "merge", reason: block.text))
+                    out.append(.skip(url: pr.url, who: "merge", reason: block.text, title: pr.title))
                 } else if let args = MergeRules.ghArguments(pr, settings: c.merge) {
                     out.append(.merge(pr, arguments: args))
                 }

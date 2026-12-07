@@ -79,3 +79,18 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question (2026-12-08): which window model (mockups A, B, C in `.context/mockups`), and which colour model: DESIGN.md P4 (yellow warning, red error) or the Rounds roles that D13 adopts?
 - Choice: A (Henry picked it). One "Auto Git" window with a sidebar: My PRs, Dry Run, Activity, then the Settings pages, as the macos-app rule for workspace apps says. One list view (`PRListView`, `PRRow`) serves every list. Activity reads the record and replaces Open Log. The app shows a Dock icon while the window is open, as Rounds does. Colours follow Rounds; DESIGN.md P4 changes. Rejected: B (three toolbars to keep the same, a window for each feature), C (custom panel, weak keyboard and VoiceOver path). Plan: `docs/plans/ui-window.md`.
+
+## D16: Window slice 1 choices
+
+- Question (2026-12-08): what the plan for D15 (`docs/plans/ui-window.md`, slice 1) did not settle, found while building it.
+- Choice:
+  - No `Settings` scene. Settings… in the app menu (`CommandGroup(replacing: .appSettings)`, Command-comma) opens the Auto Git window on All Settings. A scene kept only to forward to the window would open a window first.
+  - The sidebar names the one Settings page "All Settings" until slice 2 splits it.
+  - The shared list is a `ScrollView` of rows, as in Rounds, not a `List`: a `List` row has no grey hover fill (AGENTS.md) and its own insets, so the Rounds edges (16, 40, 60 pt) do not hold. The keyboard path is explicit: `focusable`, `onKeyPress` for the arrow keys and Return, `onCopyCommand` for Command-C.
+  - Command-F is a key equivalent in the window that focuses the search field (`searchFocused`, macOS 15 and later).
+  - The sidebar keeps the system sidebar toggle. Without it the Settings page has no toolbar item, the title bar shrinks, and the sidebar moves up 24 pt when the page changes (DESIGN.md P6).
+  - `actions.data` holds `{title, author, reason}` (`ActionInfo`) for approve, merge and skip rows (D14 kept it NULL until a reader needed it; Activity is that reader). The author is left out on the user's own PRs; the reason is only on skips. The approve search asks for `title` and `updatedAt` too.
+  - `MergeBlock.text` is plain words ("needs approval", "behind base"), the same in the log, the record and the rows; the separate short chip text is gone.
+  - The log line parser (`LogLine`) is gone: Dry Run no longer shows log lines, and nothing else read them. The pass counts keep their own kind (`PassSummary.Kind`).
+  - Demo mode now exists (it replaces D4): screenshots must not show real data. Its record is a new file in the temp folder, made at each launch through the app's own store and pass code; `GitHub.fetch` and `GitHub.write` return placeholder data or a refusal, so no `gh` runs.
+

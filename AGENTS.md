@@ -69,9 +69,9 @@ Code: `Sources/AutoGitCore` (models, storage, rules; no UI imports), `Sources/Au
 - For a check, run `make run-dev` in the background. It builds "Auto Git Dev" (bundle ID `com.henryqw.auto-git.dev`, so Spotlight never opens it instead of the installed app), runs one dev build at a time, and unregisters it when it quits. Quit it by PID (`pgrep -f "Auto Git Dev.app"`), never `pkill -x`.
 - Drive the app through System Events accessibility (`AXPress`, `click menu item`, `size of window 1`); it works in the background. Coordinate clicks do not land reliably. Re-resolve `window 1 of process` each time.
 - Screenshots: one window only (`screencapture -x -o -l <window id>`, id from `CGWindowListCopyWindowInfo`); never the full screen; delete after review.
-- Dark mode check: relaunch with `--args -AppleInterfaceStyle Dark`; never change the system appearance.
+- Appearance check: launch with `--demo-appearance light` or `dark`; `-AppleInterfaceStyle Light` does not override a dark system. Never change the system appearance.
 - Never send keys or move the pointer while the user is active (check `HIDIdleTime` in `ioreg -c IOHIDSystem`). Stop automatic checks while the user tests by hand.
-- Add a demo mode before the first UI check: `--demo` shows fixed placeholder data and reads or saves no real data or settings; `--demo-scene <name>` opens one named scene, and its window stays open. Screenshots and UI checks use it, so they need no user and no real data.
+- Demo mode (WIN-4): `--demo` shows fixed placeholder data and reads or saves no real data or settings; `--demo-scene <my-prs|dry-run|activity|settings>` opens that page, and its window stays open. Screenshots and UI checks use it, so they need no user and no real data. `screencapture -l` and System Events need Screen Recording and Accessibility for the terminal; without them, ask the user.
 
 ## Never
 

@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+@testable import AutoGitCore
+
+private let t0 = Date(timeIntervalSince1970: 1796637600)  // 2026-12-07T10:00:00Z
+
+private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", review: String? = "APPROVED") -> PullRequest {
+    var p = mergeablePR()
+    p.number = n
+    p.title = "PR \(n) ABC-\(n)"
+    p.url = URL(string: "https://github.com/o/r/pull/\(n)")!
+    p.isDraft = draft
+    p.rollupState = rollup
+    p.reviewDecision = review
+    p.linearKeys = ["ABC-\(n)"]
+    return p
+}
+
+@Test func myPRsGroupByMergeStateWithCIMarksAndTheFirstBlock() {
+    var c = ConfigFields()
+    let sections = PRList.myPRs([pr(1), pr(2, rollup: "PENDING"), pr(3, review: "CHANGES_REQUESTED"), pr(4, draft: true, rollup: nil)],
+                                config: c)
+    #expect(sections.map(\.title) == ["Ready to merge", "Waiting", "Drafts"])
+    #expect(sections.map(\.count) == [1, 2, 1])
+    let waiting = sections[1].rows
+    #expect(waiting.map(\.mark) == [.ciRunning, .ciPassing])
+    #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev · CI not green yet", "o/r #3 · into dev · Changes requested"])
+    // Ready and draft rows have no reason; a draft is grey and has no approvals mark.
+    #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev")
+    #expect(sections[2].rows[0].dimmed && sections[2].rows[0].approvals == nil && sections[2].rows[0].mark == .ciNone)
+    // No Linear workspace: no keys (PRS-4).
+    #expect(sections[0].rows[0].issues.isEmpty)
+    c.linearWorkspace = "acme"
+    #expect(PRList.myPRs([pr(1)], config: c)[0].rows[0].issues == [IssueLink(key: "ABC-1", url: URL(string: "https://linear.app/acme/issue/ABC-1")!)])
+    #expect(PRList.myPRs([], config: c).isEmpty)
+}
+
+@Test func dryRunSaysOnceWhenAFunctionIsOffAndGreysItsMarks() {
+    var c = ConfigFields()
+    c.approve.enabled = false
+    c.merge.enabled = true
+    c.merge.deleteBranch = true
+    let candidate = ApproveCandidate(number: 5, url: URL(string: "https://github.com/acme/web/pull/5")!, repo: "acme/web", author: "bob",
+                                     isDraft: false, base: "dev", latestReviews: [], checks: [], title: "Fix typo")
+    let plan: [Pass.Action] = [
+        .approve(candidate),
+        .merge(pr(1), arguments: ["pr", "merge", "1", "-R", "o/r", "--squash", "--match-head-commit", "abc"]),
+        .skip(url: URL(string: "https://github.com/o/r/pull/2")!, who: "merge", reason: "needs approval", title: "PR 2"),
+    ]
+    let sections = PRList.dryRun(plan, config: c, error: nil, at: t0)
+    #expect(sections.map(\.title) == ["Would merge", "Would approve", "Skipped"])
+    #expect(sections.map(\.note) == [nil, "Auto approve is off", nil])
+    #expect(sections[0].rows[0].mark == .wouldMerge && sections[0].rows[0].subtitle == "o/r #1 · into dev · squash, delete branch")
+    #expect(sections[1].rows[0].mark == .wouldApproveOff && sections[1].rows[0].subtitle == "acme/web #5 · bob · no checks")
+    #expect(sections[2].folded && sections[2].rows[0].subtitle == "o/r #2 · Needs approval")
+
+    let failed = PRList.dryRun([], config: c, error: "gh: HTTP 502", at: t0)
+    #expect(failed.map(\.title) == ["Errors"])
+    #expect(failed[0].rows[0].mark == .error && failed[0].rows[0].subtitle == "gh: HTTP 502" && failed[0].rows[0].wraps)
+}
+
+private func summary(_ id: Int64, dryRun: Bool = false, error: String? = nil, counts: [PassSummary.Kind: Int] = [:]) -> PassSummary {
+    PassSummary(id: id, started: t0, finished: t0.addingTimeInterval(2), source: .app, trigger: .schedule, dryRun: dryRun, error: error,
+                counts: counts)
+}
+
+private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord {
+    action.record(passID: 1, error: error, at: t0, dryRun: false)
+}
+
+@Test func activityShowsAPassWithItsSkipsFolded() {
+    let skip = Pass.Action.skip(url: URL(string: "https://github.com/acme/web/pull/9")!, who: "bob", reason: "draft", title: "Fix typo")
+    let actions = [record(.merge(pr(1), arguments: [])), record(skip), record(.merge(pr(2), arguments: []), error: "status 1: HTTP 405")]
+    let s = PRList.activity(summary(1, counts: [.merged: 1, .skip: 1, .error: 1]), actions: actions, when: "Today 10:00")
+    #expect(s.title == "Today 10:00 · Schedule" && s.note == "1 merged, 1 skipped, 1 error" && !s.folded)
+    #expect(s.rows.map(\.mark) == [.merged, .error])
+    #expect(s.rows.map(\.subtitle) == ["o/r #1", "o/r #2 · status 1: HTTP 405"])
+    #expect(s.foldedRows.map(\.subtitle) == ["acme/web #9 · bob · Draft"] && s.foldLabel == "1 skipped")
+    #expect(s.rows[0].url == URL(string: "https://github.com/o/r/pull/1"))
+
+    // Only skips: the section is folded.
+    #expect(PRList.activity(summary(2, counts: [.skip: 1]), actions: [record(skip)], when: "x").folded)
+}
+
+@Test func activityShowsAPassErrorAndOldRowsWithoutPRFacts() {
+    let failed = PRList.activity(summary(3, error: "not signed in", counts: [.error: 1]), actions: [], when: "x")
+    #expect(failed.rows.count == 1 && failed.rows[0].mark == .error && failed.rows[0].subtitle == "not signed in" && !failed.folded)
+
+    var old = record(.approve(ApproveCandidate(number: 7, url: URL(string: "https://github.com/acme/api/pull/7")!, repo: "acme/api",
+                                               author: "alice", isDraft: false, base: "dev", latestReviews: [], checks: [])))
+    old.data = nil
+    let s = PRList.activity(summary(4, counts: [.approved: 1]), actions: [old], when: "x")
+    #expect(s.rows[0].title == "acme/api #7" && s.rows[0].subtitle == "approved https://github.com/acme/api/pull/7 (alice)")
+    #expect(s.rows[0].mark == .approved)
+}
+
+@Test func searchKeepsMatchingRowsAndCountsThem() {
+    let sections = PRList.myPRs([pr(1), pr(2, rollup: "FAILURE"), pr(3, rollup: "FAILURE")], config: ConfigFields())
+    let found = PRSection.search(sections, "pr 3")
+    #expect(found.map(\.title) == ["Waiting"] && found[0].count == 1 && found[0].rows[0].title == "PR 3 ABC-3")
+    #expect(PRSection.search(sections, "  ") == sections)
+    #expect(PRSection.search(sections, "nothing").isEmpty)
+}

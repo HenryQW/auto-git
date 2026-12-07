@@ -67,9 +67,11 @@ public struct ApproveCandidate: Equatable, Sendable {
     /// Each reviewer's latest review.
     public let latestReviews: [Review]
     public let checks: [Check]
+    public let title: String
+    public let updatedAt: Date?
 
     public init(number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
-                latestReviews: [Review], checks: [Check]) {
+                latestReviews: [Review], checks: [Check], title: String = "", updatedAt: Date? = nil) {
         self.number = number
         self.url = url
         self.repo = repo
@@ -78,6 +80,8 @@ public struct ApproveCandidate: Equatable, Sendable {
         self.base = base
         self.latestReviews = latestReviews
         self.checks = checks
+        self.title = title
+        self.updatedAt = updatedAt
     }
 }
 
@@ -105,32 +109,19 @@ public enum MergeBlock: Equatable, Sendable {
     case missingLabel(String)
     case unknownMethod(String)
 
-    /// For the log.
+    /// The reason in the log, the record and the rows of My PRs, Dry Run and Activity.
     public var text: String {
         switch self {
         case .draft: "draft"
         case .base(let b): "base \(b) not in merge bases"
         case .ciNotGreen: "CI not green yet"
-        case .notApproved(let d): "review decision \(d ?? "none")"
-        case .mergeState(let s): "merge state \(s)"
+        case .notApproved(let d): d == "CHANGES_REQUESTED" ? "changes requested" : "needs approval"
+        case .mergeState(let s):
+            ["BEHIND": "behind base", "DIRTY": "merge conflicts", "BLOCKED": "blocked by branch protection",
+             "UNSTABLE": "a check is not green", "UNKNOWN": "merge state not known yet"][s] ?? "merge state \(s)"
         case .unresolvedThreads(let n): "\(n) unresolved review thread\(n == 1 ? "" : "s")"
         case .missingLabel(let l): "label \(l) missing"
         case .unknownMethod(let m): "unknown merge method \(m)"
-        }
-    }
-
-    /// For the chip in My PRs.
-    public var short: String {
-        switch self {
-        case .draft: "Draft"
-        case .base(let b): "Base \(b)"
-        case .ciNotGreen: "CI"
-        case .notApproved: "Needs approval"
-        case .mergeState(let s):
-            ["BEHIND": "Behind base", "DIRTY": "Conflicts", "BLOCKED": "Blocked", "UNSTABLE": "Unstable"][s] ?? s.capitalized
-        case .unresolvedThreads(let n): "\(n) open thread\(n == 1 ? "" : "s")"
-        case .missingLabel(let l): "No \(l) label"
-        case .unknownMethod: "Merge method"
         }
     }
 }

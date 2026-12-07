@@ -19,7 +19,7 @@ enum CLI {
                 let isMerge: Bool = switch action {
                 case .merge: true
                 case .approve: false
-                case .skip(_, let who, _): who == "merge"
+                case .skip(_, let who, _, _): who == "merge"
                 }
                 let off = isMerge ? !config.merge.enabled : !config.approve.enabled
                 print("\(stamp) \(action.line(done: false))\(off ? " [function off]" : "")")

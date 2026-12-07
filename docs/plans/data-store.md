@@ -36,7 +36,7 @@ CREATE TABLE actions(
   head_sha TEXT,                     -- the commit acted on, when known
   ok INTEGER NOT NULL,
   detail TEXT NOT NULL,              -- the log line or the error text
-  data TEXT                          -- JSON, kind-specific (merge method, run id); NULL when none
+  data TEXT                          -- JSON, kind-specific: {title, author, reason} on approve, merge, skip (D16); NULL when none
 );
 CREATE INDEX actions_pass ON actions(pass_id);
 CREATE INDEX actions_pr ON actions(repo, number, at);

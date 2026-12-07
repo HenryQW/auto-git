@@ -1,0 +1,261 @@
+import Foundation
+
+/// The state mark at the start of a row: an SF Symbol, its colour role and its VoiceOver name. The shape differs for
+/// each state, so colour is never the only cue.
+public struct RowMark: Equatable, Sendable {
+    /// The Rounds colour roles (DESIGN.md P4, D15): orange needs the user, blue runs, green is ready or done, red is a
+    /// failure, grey has nothing to do, purple is merged.
+    public enum Tone: Sendable { case attention, running, ready, failed, muted, merged }
+
+    public let symbol: String
+    public let tone: Tone
+    public let name: String
+
+    public static let ciPassing = RowMark(symbol: "circle.fill", tone: .ready, name: "CI passing")
+    public static let ciFailing = RowMark(symbol: "xmark.circle.fill", tone: .failed, name: "CI failing")
+    public static let ciRunning = RowMark(symbol: "circle.dotted", tone: .running, name: "CI running")
+    public static let ciNone = RowMark(symbol: "circle", tone: .muted, name: "No checks")
+    public static let wouldMerge = RowMark(symbol: "arrow.triangle.merge", tone: .ready, name: "Would merge")
+    public static let wouldMergeOff = RowMark(symbol: "arrow.triangle.merge", tone: .muted, name: "Would merge, function off")
+    public static let wouldApprove = RowMark(symbol: "checkmark", tone: .ready, name: "Would approve")
+    public static let wouldApproveOff = RowMark(symbol: "checkmark", tone: .muted, name: "Would approve, function off")
+    public static let merged = RowMark(symbol: "arrow.triangle.merge", tone: .merged, name: "Merged")
+    public static let approved = RowMark(symbol: "checkmark", tone: .ready, name: "Approved")
+    public static let skipped = RowMark(symbol: "forward", tone: .muted, name: "Skipped")
+    public static let error = RowMark(symbol: "exclamationmark.triangle.fill", tone: .failed, name: "Error")
+
+    public static func ci(_ state: CIState) -> RowMark {
+        switch state {
+        case .passing: ciPassing
+        case .failing: ciFailing
+        case .pending: ciRunning
+        case .none: ciNone
+        }
+    }
+}
+
+/// The time at the end of a row.
+public enum RowTime: Equatable, Sendable {
+    /// Time since a PR changed, for example "5m".
+    case age(Date)
+    /// The time of day an action ran.
+    case clock(Date)
+
+    /// Compact age: "now", "5m", "4h", "3d". The full date is on GitHub.
+    public static func ageText(_ date: Date, now: Date) -> String {
+        let s = max(0, Int(now.timeIntervalSince(date)))
+        return switch s {
+        case ..<60: "now"
+        case ..<3600: "\(s / 60)m"
+        case ..<86_400: "\(s / 3600)h"
+        default: "\(s / 86_400)d"
+        }
+    }
+}
+
+/// A Linear issue key that opens its issue.
+public struct IssueLink: Equatable, Sendable {
+    public let key: String
+    public let url: URL
+}
+
+/// One row of the shared list (My PRs, Dry Run, Activity). Each page maps its data to it.
+public struct PRRow: Identifiable, Equatable, Sendable {
+    public let id: String
+    public var mark: RowMark
+    public var title: String
+    /// Repo and number, then the author or base, then the reason. Empty: no subtitle line.
+    public var subtitle: String
+    /// Two subtitle lines, for an error the user must read.
+    public var wraps = false
+    /// A grey title: a draft.
+    public var dimmed = false
+    public var time: RowTime?
+    /// The approvals mark under the time; nil shows none.
+    public var approvals: Int?
+    public var issues: [IssueLink] = []
+    /// The PR; nil for a row with no PR (a pass error).
+    public var url: URL?
+
+    public init(id: String, mark: RowMark, title: String, subtitle: String, wraps: Bool = false, dimmed: Bool = false,
+                time: RowTime? = nil, approvals: Int? = nil, issues: [IssueLink] = [], url: URL? = nil) {
+        self.id = id
+        self.mark = mark
+        self.title = title
+        self.subtitle = subtitle
+        self.wraps = wraps
+        self.dimmed = dimmed
+        self.time = time
+        self.approvals = approvals
+        self.issues = issues
+        self.url = url
+    }
+
+    func matches(_ query: String) -> Bool {
+        ([title, subtitle] + issues.map(\.key)).contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+}
+
+/// A section of the shared list: a header that folds, its rows, and rows behind one fold line ("6 skipped").
+public struct PRSection: Identifiable, Equatable, Sendable {
+    public let id: String
+    public var title: String
+    /// The number after the title; nil shows none.
+    public var count: Int?
+    /// Grey text at the end of the header: "Auto approve is off", or a pass's counts.
+    public var note: String?
+    /// Folded until the user unfolds it.
+    public var folded = false
+    public var rows: [PRRow]
+    /// Rows behind one fold line, closed until the user opens it.
+    public var foldedRows: [PRRow] = []
+    public var foldLabel = ""
+
+    public init(id: String, title: String, count: Int? = nil, note: String? = nil, folded: Bool = false, rows: [PRRow],
+                foldedRows: [PRRow] = [], foldLabel: String = "") {
+        self.id = id
+        self.title = title
+        self.count = count
+        self.note = note
+        self.folded = folded
+        self.rows = rows
+        self.foldedRows = foldedRows
+        self.foldLabel = foldLabel
+    }
+
+    /// The sections with only the rows whose title, subtitle or issue key contains the query; sections with no match
+    /// go. An empty query keeps everything.
+    public static func search(_ sections: [PRSection], _ query: String) -> [PRSection] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return sections }
+        return sections.compactMap { section in
+            var s = section
+            s.rows = s.rows.filter { $0.matches(q) }
+            s.foldedRows = s.foldedRows.filter { $0.matches(q) }
+            if s.count != nil { s.count = s.rows.count }
+            return s.rows.isEmpty && s.foldedRows.isEmpty ? nil : s
+        }
+    }
+}
+
+/// The mapping from each data source to the sections of the shared list.
+public enum PRList {
+    /// My PRs: Ready to merge, Waiting, Drafts, from the merge rules. The mark is CI; a waiting row's subtitle ends with
+    /// the first blocking condition (MRG-3). Linear keys show only with a workspace (PRS-4).
+    public static func myPRs(_ prs: [PullRequest], config c: ConfigFields) -> [PRSection] {
+        var ready: [PRRow] = [], waiting: [PRRow] = [], drafts: [PRRow] = []
+        for pr in prs {
+            let block = MergeRules.block(pr, settings: c.merge)
+            var parts = ["\(pr.repo) #\(pr.number)", "into \(pr.base)"]
+            if let block, block != .draft { parts.append(sentence(block.text)) }
+            let row = PRRow(id: pr.url.absoluteString, mark: .ci(pr.ci), title: pr.title, subtitle: parts.joined(separator: " · "),
+                            dimmed: pr.isDraft, time: .age(pr.updatedAt), approvals: pr.isDraft ? nil : pr.approvals,
+                            issues: issues(pr.linearKeys, workspace: c.linearWorkspace), url: pr.url)
+            switch block {
+            case nil: ready.append(row)
+            case .draft?: drafts.append(row)
+            default: waiting.append(row)
+            }
+        }
+        return [
+            PRSection(id: "ready", title: "Ready to merge", count: ready.count, rows: ready),
+            PRSection(id: "waiting", title: "Waiting", count: waiting.count, rows: waiting),
+            PRSection(id: "drafts", title: "Drafts", count: drafts.count, rows: drafts),
+        ].filter { !$0.rows.isEmpty }
+    }
+
+    /// Dry Run: Would merge, Would approve, Skipped (folded), Errors. A function that is off says so once in its
+    /// section header, and its marks are grey. `error` stopped the dry run before any action.
+    public static func dryRun(_ plan: [Pass.Action], config c: ConfigFields, error: String?, at: Date) -> [PRSection] {
+        var merge: [PRRow] = [], approve: [PRRow] = [], skipped: [PRRow] = []
+        for action in plan {
+            switch action {
+            case .merge(let pr, let args):
+                let method = args.first { ["--merge", "--squash", "--rebase"].contains($0) }.map { String($0.dropFirst(2)) } ?? ""
+                let subtitle = "\(pr.repo) #\(pr.number) · into \(pr.base) · \(method)\(c.merge.deleteBranch ? ", delete branch" : "")"
+                merge.append(PRRow(id: "merge \(pr.url)", mark: c.merge.enabled ? .wouldMerge : .wouldMergeOff, title: pr.title,
+                                   subtitle: subtitle, time: .age(pr.updatedAt), issues: issues(pr.linearKeys, workspace: c.linearWorkspace),
+                                   url: pr.url))
+            case .approve(let pr):
+                let ci = pr.checks.isEmpty ? "no checks" : CI.green(pr.checks, allowWithoutChecks: false) ? "CI green" : "CI not green"
+                approve.append(PRRow(id: "approve \(pr.url)", mark: c.approve.enabled ? .wouldApprove : .wouldApproveOff,
+                                     title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · \(pr.author) · \(ci)",
+                                     time: pr.updatedAt.map(RowTime.age), url: pr.url))
+            case .skip(let url, let who, let reason, let title):
+                let ref = pullRef(url)
+                let parts = ["\(ref.repo ?? "") #\(ref.number.map(String.init) ?? "")", who == "merge" ? nil : who, sentence(reason)]
+                skipped.append(PRRow(id: "skip \(who) \(url)", mark: .skipped, title: title,
+                                     subtitle: parts.compactMap { $0 }.joined(separator: " · "), url: url))
+            }
+        }
+        let errors = error.map { [PRRow(id: "error", mark: .error, title: "Dry run failed", subtitle: $0, wraps: true, time: .clock(at))] } ?? []
+        return [
+            PRSection(id: "merge", title: "Would merge", count: merge.count, note: c.merge.enabled ? nil : "Auto merge is off", rows: merge),
+            PRSection(id: "approve", title: "Would approve", count: approve.count, note: c.approve.enabled ? nil : "Auto approve is off",
+                      rows: approve),
+            PRSection(id: "skipped", title: "Skipped", count: skipped.count, folded: true, rows: skipped),
+            PRSection(id: "errors", title: "Errors", count: errors.count, rows: errors),
+        ].filter { !$0.rows.isEmpty }
+    }
+
+    /// Activity: one section for a pass, titled with `when` and its trigger, with its counts as the note. Skips go
+    /// behind one fold line; a pass with nothing but skips is folded. A pass error is one red row. Rows written before
+    /// passes stored the PR facts show "repo #number" as the title and the record line as the subtitle.
+    public static func activity(_ pass: PassSummary, actions: [ActionRecord], when: String) -> PRSection {
+        var rows: [PRRow] = [], skips: [PRRow] = []
+        if let error = pass.error {
+            rows.append(PRRow(id: "\(pass.id) error", mark: .error, title: "Pass failed before any action", subtitle: error,
+                              wraps: true, time: .clock(pass.started)))
+        }
+        for (i, a) in actions.enumerated() {
+            let failed = !a.ok || a.kind == .error
+            let ref = a.repo.flatMap { repo in a.number.map { "\(repo) #\($0)" } }
+            var row = PRRow(id: "\(pass.id) \(i)", mark: mark(a, failed: failed, dryRun: pass.dryRun), title: ref ?? "Pass error",
+                            subtitle: a.detail, wraps: failed, time: .clock(a.at), url: a.url)
+            if let info = a.info {
+                row.title = info.title
+                let reason = failed ? a.detail : info.reason.map(sentence)
+                row.subtitle = [ref, info.author, reason].compactMap { $0 }.joined(separator: " · ")
+            }
+            if a.kind == .skip && !failed { skips.append(row) } else { rows.append(row) }
+        }
+        let counts = pass.countsText
+        return PRSection(id: "pass \(pass.id)", title: "\(when) · \(triggerName(pass))",
+                         note: counts.isEmpty ? (pass.finished == nil ? "Running" : "Nothing to do") : counts,
+                         folded: rows.isEmpty, rows: rows, foldedRows: skips, foldLabel: "\(skips.count) skipped")
+    }
+
+    /// What started a pass, as the Activity header names it.
+    public static func triggerName(_ pass: PassSummary) -> String {
+        switch pass.trigger {
+        case .schedule: "Schedule"
+        case .runNow: "Run Now"
+        case .dryRun: "Dry Run"
+        case nil:
+            switch pass.source {
+            case .app: "App"
+            case .cli: "Command line"
+            case .backfill: "Log import"
+            }
+        }
+    }
+
+    private static func mark(_ a: ActionRecord, failed: Bool, dryRun: Bool) -> RowMark {
+        if failed { return .error }
+        return switch a.kind {
+        case .approve: dryRun ? .wouldApprove : .approved
+        case .merge: dryRun ? .wouldMerge : .merged
+        case .skip: .skipped
+        case .error: .error
+        }
+    }
+
+    private static func issues(_ keys: [String], workspace: String) -> [IssueLink] {
+        keys.compactMap { key in LinearKeys.url(for: key, workspace: workspace).map { IssueLink(key: key, url: $0) } }
+    }
+
+    /// A reason as status text: the first letter in capitals ("needs approval" becomes "Needs approval").
+    static func sentence(_ s: String) -> String {
+        s.prefix(1).uppercased() + s.dropFirst()
+    }
+}

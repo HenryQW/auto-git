@@ -8,7 +8,7 @@ import SwiftUI
 // View state lives in @Observable models that the app owns; views bind them with @Bindable.
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    // A menu bar app must not quit when its last window (Settings, Dry Run, My PRs) closes.
+    // A menu bar app must not quit when its last window (the Auto Git window) closes.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
@@ -21,7 +21,10 @@ final class SharedStore {
     /// The open store. The first open (at launch) prunes old rows and reports a damaged file that it moved aside.
     func get() throws -> ActionStore {
         if let store { return store }
+        // Demo mode starts each launch from a new placeholder record in the temp folder.
+        if Demo.isOn { Demo.removeStore() }
         let opened = try ActionStore(path: Paths.store)
+        if Demo.isOn { try Demo.seed(opened, now: Date()) }
         store = opened
         if let moved = opened.movedAside {
             alertLater("Record Was Damaged", "Auto Git moved the damaged record to \(moved.path) and started a new one.")
@@ -56,8 +59,8 @@ final class SharedStore {
 final class AppModel {
     private static let onKey = "schedulerOn"
 
-    /// On: passes run every interval. Kept across launches.
-    private(set) var isOn = UserDefaults.standard.bool(forKey: AppModel.onKey)
+    /// On: passes run every interval. Kept across launches; demo mode neither reads nor saves it.
+    private(set) var isOn = Demo.isOn ? false : UserDefaults.standard.bool(forKey: AppModel.onKey)
     /// The start of the last live pass; the next pass is due one interval after it.
     private(set) var lastPass: Date?
     private(set) var passRunning = false
@@ -69,10 +72,13 @@ final class AppModel {
     @ObservationIgnored private let store = SharedStore()
     let dryRun: DryRunModel
     let prs: PRsModel
+    let activity: ActivityModel
     let settings = SettingsModel()
+    let window = WindowModel()
 
     init() {
-        dryRun = DryRunModel(store: store)
+        activity = ActivityModel(store: store)
+        dryRun = DryRunModel(store: store, activity: activity)
         prs = PRsModel(store: store)
         do {
             lastPass = try store.get().lastLivePassStart()
@@ -109,13 +115,20 @@ final class AppModel {
 
     func start() {
         isOn = true
-        UserDefaults.standard.set(true, forKey: Self.onKey)
+        if !Demo.isOn { UserDefaults.standard.set(true, forKey: Self.onKey) }
         runNow()
     }
 
     func stop() {
         isOn = false
-        UserDefaults.standard.set(false, forKey: Self.onKey)
+        if !Demo.isOn { UserDefaults.standard.set(false, forKey: Self.onKey) }
+    }
+
+    /// Opens the Auto Git window on a page. The menu, the app menu and the View menu all come here.
+    func show(_ page: Page, _ openWindow: OpenWindowAction) {
+        window.page = page
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: WindowModel.id)
     }
 
     func runNow() {
@@ -130,7 +143,8 @@ final class AppModel {
 
     /// One live pass: approve and merge, each action to the record and the log. Two passes never overlap.
     private func pass(_ trigger: PassTrigger) async {
-        guard !passRunning else { return }
+        // Demo mode never writes to GitHub.
+        guard !passRunning, !Demo.isOn else { return }
         passRunning = true
         defer { passRunning = false; now = Date() }
         let started = Date()
@@ -183,7 +197,7 @@ final class AppModel {
 
     static func problemText(_ s: GitHubState) -> String? { s.menuWarning }
 
-    /// The menu summary: the counts of the last live pass in the record.
+    /// The menu summary: the counts of the last live pass in the record. Activity shows the new action too.
     private func refreshSummary() {
         do {
             summary = try store.get().lastLivePass()
@@ -191,6 +205,7 @@ final class AppModel {
         } catch {
             summaryError = error.localizedDescription
         }
+        activity.reloadIfShown()
     }
 
     /// Appends one line of a pass to the text log.
@@ -208,14 +223,6 @@ final class AppModel {
             showAlert("Cannot Write the Log", "\(Paths.log.path): \(error.localizedDescription)")
         }
     }
-
-    func openLog() {
-        guard FileManager.default.fileExists(atPath: Paths.log.path) else {
-            showAlert("No Log Yet", "\(Paths.log.path) does not exist. A pass writes it.")
-            return
-        }
-        NSWorkspace.shared.open(Paths.log)
-    }
 }
 
 @main
@@ -225,7 +232,10 @@ struct AutoGitApp: App {
 
     init() {
         CLI.runIfAsked()
-        model = AppModel()
+        let model = AppModel()
+        self.model = model
+        // NSApp is nil in App.init; the demo scene opens once the app runs.
+        DispatchQueue.main.async { Demo.start(model) }
     }
 
     var body: some Scene {
@@ -234,94 +244,77 @@ struct AutoGitApp: App {
         } label: {
             Image(systemName: model.symbol).accessibilityLabel("Auto Git: \(model.statusText)")
         }
-        Window("Dry Run", id: "dry-run") {
-            DryRunView(model: model.dryRun)
+        // Every list and setting is in one window with a sidebar (D15). Settings is a page of it, not a scene.
+        Window("Auto Git", id: WindowModel.id) {
+            MainView(model: model, window: model.window)
         }
-        .defaultSize(width: 640, height: 400)
-        Window("My PRs", id: "my-prs") {
-            MyPRsView(model: model.prs)
+        .defaultSize(width: 880, height: 560)
+        .commands { AppCommands(model: model) }
+    }
+}
+
+/// The app menu's Settings item and the View menu's pages: each opens the Auto Git window on its page.
+struct AppCommands: Commands {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { model.show(.settings, openWindow) }.keyboardShortcut(",")
         }
-        .defaultSize(width: 860, height: 420)
-        Settings {
-            SettingsView(model: model.settings)
+        CommandGroup(before: .sidebar) {
+            ForEach(Page.lists) { page in
+                Button(page.title) { model.show(page, openWindow) }.keyboardShortcut(page.key)
+            }
+            Divider()
         }
     }
 }
 
+/// The quick switch: the account, the state and the last pass, then the commands. Items have no colour (DESIGN.md P4).
 struct MenuContent: View {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         switch model.prs.github {
-        case .signedIn(let user): row("GitHub: \(user.login)", "person.crop.circle.fill")
-        case let state?: row(state.menuWarning ?? "", "exclamationmark.triangle.fill", .systemOrange)
+        case .signedIn(let user): row("GitHub: \(user.login)", "person.crop.circle")
+        case let state?: row(state.menuWarning ?? "", "exclamationmark.triangle")
         case nil: row("GitHub: checking", "person.crop.circle")
         }
         Divider()
-        row(model.statusText, statusIcon.name, statusIcon.color)
+        row(model.statusText, !model.isOn ? "pause.circle" : model.passRunning ? "arrow.triangle.2.circlepath" : "timer")
         row(model.lastRunText, "clock")
         Divider()
-        item("Start", "play.fill", .systemGreen, disabled: model.isOn || ghBlocks) { model.start() }
-        item("Stop", "stop.fill", .systemRed, disabled: !model.isOn) { model.stop() }
-        item("Run Now", "bolt.fill", .systemBlue, disabled: !model.isOn || model.passRunning || ghBlocks) { model.runNow() }
+        if model.isOn {
+            item("Stop", "stop.fill") { model.stop() }
+        } else {
+            item("Start", "play.fill", disabled: ghBlocks) { model.start() }
+        }
+        item("Run Now", "bolt.fill", disabled: !model.isOn || model.passRunning || ghBlocks) { model.runNow() }
         item("Dry Run", "eye", disabled: model.dryRun.running) {
-            open("dry-run")
             model.dryRun.run()
+            model.show(.dryRun, openWindow)
         }
         Divider()
-        row("My PRs: \(model.prs.menuText)", "arrow.triangle.pull")
-        item("My PRs…", "list.bullet.rectangle") { open("my-prs") }
+        item("My PRs: \(model.prs.menuText)", Page.myPRs.symbol) { model.show(.myPRs, openWindow) }
+        item("Activity", Page.activity.symbol) { model.show(.activity, openWindow) }
         Divider()
-        item("Open Log", "doc.text") { model.openLog() }
-        item("Settings…", "gearshape") {
-            NSApp.activate(ignoringOtherApps: true)
-            openSettings()
-        }
-        .keyboardShortcut(",")
+        item("Settings…", "gearshape") { model.show(.settings, openWindow) }
+            .keyboardShortcut(",")
         Divider()
         item("Quit Auto Git", "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 
-    private var statusIcon: (name: String, color: NSColor) {
-        if !model.isOn { return ("pause.circle.fill", .systemGray) }
-        if model.passRunning { return ("arrow.triangle.2.circlepath", .systemBlue) }
-        return ("circle.fill", .systemGreen)
-    }
-
     /// A menu label row (not clickable) with an icon.
-    private func row(_ title: String, _ symbol: String, _ color: NSColor? = nil) -> some View {
-        Label { Text(title) } icon: { MenuIcon.image(symbol, color) }
+    private func row(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
     }
 
-    /// A menu button with an icon; the colour shows only while it is enabled.
-    private func item(_ title: String, _ symbol: String, _ color: NSColor? = nil,
-                      disabled: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label { Text(title) } icon: { MenuIcon.image(symbol, disabled ? nil : color) }
-        }
-        .disabled(disabled)
+    private func item(_ title: String, _ symbol: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: symbol) }.disabled(disabled)
     }
 
     /// No gh or no gh login: a pass would fail, so it does not start.
     private var ghBlocks: Bool { model.prs.github?.blocksJob ?? false }
-
-    private func open(_ id: String) {
-        NSApp.activate(ignoringOtherApps: true)
-        openWindow(id: id)
-    }
-}
-
-/// NSMenu draws SF Symbols as monochrome templates, so a coloured icon needs a non-template NSImage.
-enum MenuIcon {
-    static func image(_ symbol: String, _ color: NSColor?) -> Image {
-        guard let color,
-              let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(paletteColors: [color])) else {
-            return Image(systemName: symbol)
-        }
-        img.isTemplate = false
-        return Image(nsImage: img)
-    }
 }

@@ -30,25 +30,28 @@ public struct LogLine: Equatable, Sendable, Identifiable {
     }
 }
 
-/// The counts of one pass, from its rows in the action record. A pass that finds no PR writes no row,
-/// so it does not show here.
-public struct RunSummary: Equatable, Sendable {
-    public let date: Date
-    public let counts: [LogLine.Kind: Int]
+/// One pass of the store and the counts of its actions. A pass-level error counts as one error.
+public struct PassSummary: Equatable, Sendable {
+    public let id: Int64
+    public let started: Date
+    /// Nil while the pass runs, or when the app quit during it.
+    public let finished: Date?
+    public let source: PassSource
+    public let trigger: PassTrigger?
+    public let dryRun: Bool
+    /// The error that stopped the pass before any action.
+    public let error: String?
+    public internal(set) var counts: [LogLine.Kind: Int]
 
-    /// The rows of one pass (`ActionStore.lastLivePass`); nil when there are none.
-    public init?(records: [ActionRecord]) {
-        guard let first = records.first else { return nil }
-        date = first.passStarted
-        counts = Dictionary(grouping: records) { r -> LogLine.Kind in
-            guard r.ok else { return .error }
-            return switch r.kind {
-            case .approve: r.dryRun ? .wouldApprove : .approved
-            case .merge: r.dryRun ? .wouldMerge : .merged
-            case .skip: .skip
-            case .error: .error
-            }
-        }.mapValues(\.count)
+    /// The count that one action adds to.
+    static func countKind(_ kind: ActionRecord.Kind, ok: Bool, dryRun: Bool) -> LogLine.Kind {
+        guard ok else { return .error }
+        return switch kind {
+        case .approve: dryRun ? .wouldApprove : .approved
+        case .merge: dryRun ? .wouldMerge : .merged
+        case .skip: .skip
+        case .error: .error
+        }
     }
 
     /// For example "2 approved, 5 skipped, 1 error". Kinds with no line are left out.

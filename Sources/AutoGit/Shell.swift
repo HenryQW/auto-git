@@ -43,8 +43,6 @@ enum Paths {
     static let log = home.appending(path: "Library/Logs/auto-git.log")
     static let store = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appending(path: "Auto Git/auto-git.sqlite")
-    static let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appending(path: "com.henryqw.auto-git/my-prs.json")
 }
 
 /// Calls the GitHub CLI. A launched app gets a short PATH, so Homebrew's folders come first.
@@ -58,8 +56,6 @@ enum GitHub {
     struct Fetch {
         var state: GitHubState?
         var snapshot: GitHubData.Snapshot?
-        /// The raw response, for the cache.
-        var json: Data?
         var error: String?
         var gh: String?
     }
@@ -79,10 +75,8 @@ enum GitHub {
                 f.state = problem
                 return f
             }
-            let json = Data(r.out.utf8)
-            let snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys)
+            let snap = try GitHubData.parse(Data(r.out.utf8), teamKeys: c.linearTeamKeys)
             f.snapshot = snap
-            f.json = json
             f.state = .signedIn(snap.user)
         } catch {
             f.error = error.localizedDescription

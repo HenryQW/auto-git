@@ -19,8 +19,9 @@ test: check-private
 	swift test -Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS)
 
 # The repo is public: no private term from the user's config (or ~/.config/auto-git/private-words) in files or commits.
+# Run the scripts through their interpreters: a sandboxed runner can refuse to exec a repo file ("Operation not permitted").
 check-private:
-	Scripts/check-private-test.sh
+	sh Scripts/check-private-test.sh
 	python3 -I Scripts/check-private.py
 
 clean:

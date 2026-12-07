@@ -27,9 +27,8 @@ make test
 | App settings | `defaults read com.henryqw.auto-git` |
 | Config (sections `approve`, `merge`) | `~/.config/auto-git/config.json` |
 | Pass log | `~/Library/Logs/auto-git.log` |
-| Action record (SQLite, table `actions`) | `~/Library/Application Support/Auto Git/auto-git.sqlite` |
-| My PRs cache | `~/Library/Caches/com.henryqw.auto-git/my-prs.json` |
-| Started state, last pass | `defaults read com.henryqw.auto-git` |
+| Record (SQLite: passes, actions, my PRs and their changes) | `~/Library/Application Support/Auto Git/auto-git.sqlite` |
+| Started state | `defaults read com.henryqw.auto-git` |
 
 ## Permissions
 
@@ -37,7 +36,7 @@ None. Open at login uses a login item (System Settings > General > Login Items).
 
 ## Privacy
 
-The app stores nothing of its own. It sends GitHub queries through `gh` (Dry Run and My PRs, every 5 minutes for the menu count).
+The app keeps its data only on this Mac, in the paths above. It sends GitHub queries through `gh` (Dry Run and My PRs, every 5 minutes for the menu count).
 
 ## Troubleshooting
 
@@ -54,7 +53,7 @@ rm -rf ~/Applications/"Auto Git.app"
 defaults delete com.henryqw.auto-git
 ```
 
-Delete the config, log and cache paths above too, if you do not keep the settings.
+Delete the config, log and record paths above too, if you do not keep the settings.
 
 ## License
 

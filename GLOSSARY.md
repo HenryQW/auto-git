@@ -18,6 +18,10 @@ _Avoid_: running, loaded
 **Dry run**:
 A pass with no writes; functions that are off run too, marked "[function off]".
 
+**Record**:
+The SQLite file of passes, their actions, the user's PRs and the PR events (ADR 0002). The app is its only writer.
+_Avoid_: database, cache, history
+
 **Ready to merge**:
 Every merge condition holds: not a draft, base in the merge bases, CI green, review decision APPROVED, merge state CLEAN, no unresolved review thread, the required label if one is set.
 
@@ -25,6 +29,12 @@ Every merge condition holds: not a draft, base in the merge bases, CI green, rev
 
 **My PRs**:
 The user's own open PRs, from `gh` (author `@me`).
+
+**PR event**:
+One change of a stored PR: state, CI, approvals, merge state, draft or head commit.
+
+**Left**:
+The state of a stored PR that is no longer open and that the app did not merge (merged or closed elsewhere).
 
 **Approvals**:
 The number of distinct reviewers whose latest review is an approval.

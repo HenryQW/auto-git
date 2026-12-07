@@ -2,6 +2,8 @@
 
 Goal: one SQLite store that holds passes, actions, the user's PRs and PR changes, so that later features (notifications, Activity window, update branch, staging tracker, CI rerun, agent status JSON) read and write it with no new file. Delete this plan when done.
 
+**Done:** File rules, Schema, Store API and Callers (`ActionStore.swift`, tests in `ActionStoreTests.swift`; choices in D14). Open: the slices under "Out of scope".
+
 ## File rules (macos-app skill, history-storage.md)
 
 - One writer: the app. `AutoGit --dry-run` prints its lines and no longer writes the store (rows with source `cli` from version 1 stay). Readers outside the app open read-only (`sqlite3 -readonly`).

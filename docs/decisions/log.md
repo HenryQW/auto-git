@@ -63,3 +63,14 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Henry (2026-12-08): use the macos-app skill, and follow `~/Git/HenryQW/Rounds` for updates and general design.
 - Choice: updates use Sparkle with Stable and Beta channels, a signed DMG and a Homebrew cask in `HenryQW/homebrew-tap` (skill `shipping.md`, `channels.md`). The design follows the Rounds language (`DESIGN.md` there): native parts, hairlines over fills, colour only for state, Settings with a sidebar. The data store follows `history-storage.md` (D12).
+
+## D14: Data store v2 choices
+
+- Question: what the plan (D12) did not settle, found while building it.
+- Choice:
+  - `pull_requests.ci` keeps GitHub's rollup state (NULL: no checks), so `openPRs` rebuilds each PR exactly. The `old` and `new` text of a PR event is the column value as text (`is_draft` 0 or 1).
+  - A pass that cannot begin in the record does not run; the alert names the cause. A config error ends its pass with the error, so the next try waits one interval (before, it came back at each 30 s tick).
+  - Start and Run Now both write trigger `run_now`.
+  - `actions.data` stays NULL until a reader needs it.
+  - The models share one connection (`SharedStore`). Its alerts wait for the run loop, because `NSApp` is nil while the app starts.
+  - The record holds no GitHub login, so the menu shows "GitHub: checking" until the first fetch after launch (about 2 s).

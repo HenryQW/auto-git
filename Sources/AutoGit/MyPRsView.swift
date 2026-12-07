@@ -13,13 +13,17 @@ final class PRsModel {
     var hovered: URL?
     var config = ConfigFields()
     var github: GitHubState?
+    @ObservationIgnored private let store: SharedStore
 
-    /// Shows the last cached list at once, so the window is never empty while the first refresh runs.
-    init() {
-        if let data = try? Data(contentsOf: Paths.cache), let snap = try? GitHubData.parse(data, teamKeys: loadConfig().0.linearTeamKeys) {
-            prs = snap.prs
-            github = .signedIn(snap.user)
-            updated = (try? Paths.cache.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    /// Shows the open PRs of the record at once, so the window is never empty while the first refresh runs.
+    init(store: SharedStore) {
+        self.store = store
+        do {
+            let s = try store.get()
+            prs = try s.openPRs()
+            updated = try s.lastPRSave()
+        } catch {
+            self.error = "Cannot read the record: \(error.localizedDescription)"
         }
     }
 
@@ -42,14 +46,11 @@ final class PRsModel {
         config = c
         if let state = f.state { github = state }
         if let snap = f.snapshot {
+            let now = Date()
             prs = snap.prs
-            updated = Date()
+            updated = now
             error = loadConfig().1
-            if let json = f.json {
-                try? FileManager.default.createDirectory(at: Paths.cache.deletingLastPathComponent(), withIntermediateDirectories: true)
-                // shortcut: a failed cache write only costs the instant list at the next launch.
-                try? json.write(to: Paths.cache, options: .atomic)
-            }
+            store.write { try $0.savePRs(snap.prs, at: now) }
         } else if let e = f.error {
             error = e
         }

@@ -7,34 +7,44 @@ final class DryRunModel {
     var running = false
     var lines: [LogLine] = []
     var finished: Date?
+    @ObservationIgnored private let store: SharedStore
 
-    /// One pass with no writes. Functions that are off run too, so the result shows what they would do.
+    init(store: SharedStore) {
+        self.store = store
+    }
+
+    /// One pass with no writes to GitHub; the record gets it as a dry-run pass. Functions that are off run too,
+    /// so the result shows what they would do.
     func run() {
         running = true
         lines = []
         Task {
             defer { running = false }
+            let started = Date()
+            guard let passID = store.write({ try $0.beginPass(source: .app, trigger: .dryRun, dryRun: true, at: started) }) else { return }
+            var error: String?
+            defer { store.write { try $0.finishPass(passID, at: Date(), error: error) } }
             let (config, configError) = loadConfig()
-            if let configError { showAlert("Dry Run Failed", configError); return }
-            let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: true))
-            guard let snap = f.snapshot else {
-                showAlert("Dry Run Failed", f.error ?? f.state?.menuWarning ?? "Unknown error.")
+            if let configError {
+                error = configError
+                showAlert("Dry Run Failed", configError)
                 return
             }
-            let started = Date()
+            let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: true))
+            guard let snap = f.snapshot else {
+                let text = f.error ?? f.state?.menuWarning ?? "Unknown error."
+                error = text
+                showAlert("Dry Run Failed", text)
+                return
+            }
             let stamp = Pass.stamp(started)
             let off = { (who: String) -> String in
                 let isOff = who == "merge" ? !config.merge.enabled : !config.approve.enabled
                 return isOff ? " [function off]" : ""
             }
             let plan = Pass.plan(snap, config: config, includeOff: true)
-            do {
-                let store = try ActionStore(path: Paths.store)
-                for action in plan {
-                    try store.insert(action.record(error: nil, at: Date(), passStarted: started, dryRun: true, source: "app"))
-                }
-            } catch {
-                showAlert("Cannot Write the Record", "\(Paths.store.path): \(error.localizedDescription)")
+            store.write { s in
+                for action in plan { try s.insert(action.record(passID: passID, error: nil, at: Date(), dryRun: true)) }
             }
             let text = plan.map { action -> String in
                 let who: String = switch action {

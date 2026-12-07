@@ -12,26 +12,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 
+/// The one connection to the data store (ADR 0002) that the models share. It opens at first use, and again
+/// after a failed open.
+@MainActor
+final class SharedStore {
+    private var store: ActionStore?
+
+    /// The open store. The first open (at launch) prunes old rows and reports a damaged file that it moved aside.
+    func get() throws -> ActionStore {
+        if let store { return store }
+        let opened = try ActionStore(path: Paths.store)
+        store = opened
+        if let moved = opened.movedAside {
+            alertLater("Record Was Damaged", "Auto Git moved the damaged record to \(moved.path) and started a new one.")
+        }
+        do {
+            try opened.prune(now: Date())
+        } catch {
+            alertLater("Cannot Prune the Record", "\(Paths.store.path): \(error.localizedDescription)")
+        }
+        return opened
+    }
+
+    /// Runs one write; when it fails, shows an alert and returns nil.
+    @discardableResult
+    func write<T>(_ body: (ActionStore) throws -> T) -> T? {
+        do {
+            return try body(get())
+        } catch {
+            alertLater("Cannot Write the Record", "\(Paths.store.path): \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// NSApp is nil while the app starts, so the alert waits for the run loop.
+    private func alertLater(_ title: String, _ message: String) {
+        DispatchQueue.main.async { showAlert(title, message) }
+    }
+}
+
 /// The scheduler: runs a pass of the approve and merge functions every interval while it is on.
 @MainActor @Observable
 final class AppModel {
     private static let onKey = "schedulerOn"
-    private static let lastKey = "lastPass"
 
     /// On: passes run every interval. Kept across launches.
     private(set) var isOn = UserDefaults.standard.bool(forKey: AppModel.onKey)
-    private(set) var lastPass = UserDefaults.standard.object(forKey: AppModel.lastKey) as? Date
+    /// The start of the last live pass; the next pass is due one interval after it.
+    private(set) var lastPass: Date?
     private(set) var passRunning = false
-    private(set) var summary: RunSummary?
+    private(set) var summary: PassSummary?
     /// Set when the record cannot be read; the menu shows it in place of the summary.
     private(set) var summaryError: String?
     var intervalMinutes = 10
     var now = Date()
-    let dryRun = DryRunModel()
-    let prs = PRsModel()
+    @ObservationIgnored private let store = SharedStore()
+    let dryRun: DryRunModel
+    let prs: PRsModel
     let settings = SettingsModel()
 
     init() {
+        dryRun = DryRunModel(store: store)
+        prs = PRsModel(store: store)
+        do {
+            lastPass = try store.get().lastLivePassStart()
+        } catch {
+            summaryError = error.localizedDescription
+        }
         refreshSummary()
         Task { while true { await tick(); try? await Task.sleep(for: .seconds(30)) } }
         Task { while true { await prs.refresh(); try? await Task.sleep(for: .seconds(300)) } }
@@ -57,7 +104,7 @@ final class AppModel {
     var lastRunText: String {
         if let summaryError { return "Cannot read the record: \(summaryError)" }
         guard let summary else { return "No passes in the record" }
-        return "Last pass \(summary.date.formatted(date: .abbreviated, time: .shortened)): \(summary.countsText)"
+        return "Last pass \(summary.started.formatted(date: .abbreviated, time: .shortened)): \(summary.countsText)"
     }
 
     func start() {
@@ -72,35 +119,42 @@ final class AppModel {
     }
 
     func runNow() {
-        Task { await pass() }
+        Task { await pass(.runNow) }
     }
 
     private func tick() async {
         now = Date()
         intervalMinutes = loadConfig().0.intervalMinutes
-        if isOn && now >= Pass.nextDue(last: lastPass, intervalMinutes: intervalMinutes) { await pass() }
+        if isOn && now >= Pass.nextDue(last: lastPass, intervalMinutes: intervalMinutes) { await pass(.schedule) }
     }
 
-    /// One live pass: approve and merge, each line to the log. Two passes never overlap.
-    private func pass() async {
+    /// One live pass: approve and merge, each action to the record and the log. Two passes never overlap.
+    private func pass(_ trigger: PassTrigger) async {
         guard !passRunning else { return }
         passRunning = true
         defer { passRunning = false; now = Date() }
         let started = Date()
+        lastPass = started
+        // A pass that cannot write its record does not run; the alert names the cause.
+        guard let passID = store.write({ try $0.beginPass(source: .app, trigger: trigger, dryRun: false, at: started) }) else { return }
+        let error = await actions(passID: passID, started: started)
+        store.write { try $0.finishPass(passID, at: Date(), error: error) }
+        refreshSummary()
+    }
+
+    /// The work of one pass. Returns the error that stopped it before any action.
+    private func actions(passID: Int64, started: Date) async -> String? {
         let (config, configError) = loadConfig()
         if let configError {
             showAlert("Pass Not Run", configError)
-            return
+            return configError
         }
         let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: false))
-        lastPass = started
-        UserDefaults.standard.set(started, forKey: Self.lastKey)
         prs.apply(f, config: config)
         guard let snap = f.snapshot, let gh = f.gh else {
             let text = f.error ?? f.state.flatMap(Self.problemText) ?? "unknown error"
-            record(ActionRecord(at: Date(), passStarted: started, kind: .error, repo: nil, number: nil, url: nil,
-                                ok: false, detail: text, dryRun: false, source: "app"), line: "error \(text)")
-            return
+            log(started, "error \(text)")
+            return text
         }
         var merged = false
         // Each action goes to the record as soon as it is done, so a crash or quit mid-pass loses none.
@@ -111,42 +165,34 @@ final class AppModel {
             case .merge(_, let args): err = await GitHub.write(gh, args)
             case .skip: break
             }
-            let r = action.record(error: err, at: Date(), passStarted: started, dryRun: false, source: "app")
-            record(r, line: err.map { "error \(r.url ?? ""): \($0)" } ?? action.line(done: true))
-            if case .merge = action, err == nil { merged = true }
+            let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
+            store.write { try $0.insert(r) }
+            log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
+            refreshSummary()
+            if case .merge(let pr, _) = action, err == nil {
+                merged = true
+                store.write { try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) }
+            }
         }
         if merged { await prs.refresh() }
+        return nil
     }
 
     static func problemText(_ s: GitHubState) -> String? { s.menuWarning }
 
-    @ObservationIgnored private var store: ActionStore?
-
-    private func openStore() throws -> ActionStore {
-        if let store { return store }
-        let opened = try ActionStore(path: Paths.store)
-        store = opened
-        return opened
-    }
-
-    /// The menu summary: the counts of the last live pass in the SQLite record.
+    /// The menu summary: the counts of the last live pass in the record.
     private func refreshSummary() {
         do {
-            summary = RunSummary(records: try openStore().lastLivePass())
+            summary = try store.get().lastLivePass()
             summaryError = nil
         } catch {
             summaryError = error.localizedDescription
         }
     }
 
-    /// Writes one action to the SQLite record and one line to the text log.
-    private func record(_ r: ActionRecord, line: String) {
-        do {
-            try openStore().insert(r)
-        } catch {
-            showAlert("Cannot Write the Record", "\(Paths.store.path): \(error.localizedDescription)")
-        }
-        let text = "\(Pass.stamp(r.passStarted)) \(line)\n"
+    /// Appends one line of a pass to the text log.
+    private func log(_ started: Date, _ line: String) {
+        let text = "\(Pass.stamp(started)) \(line)\n"
         do {
             if !FileManager.default.fileExists(atPath: Paths.log.path) {
                 try Data().write(to: Paths.log)
@@ -158,7 +204,6 @@ final class AppModel {
         } catch {
             showAlert("Cannot Write the Log", "\(Paths.log.path): \(error.localizedDescription)")
         }
-        refreshSummary()
     }
 
     func openLog() {

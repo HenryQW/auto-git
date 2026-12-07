@@ -23,10 +23,11 @@ Rules:
 
 - **JOB-1** (user) The app runs the passes itself (no launchd job, no script). Start turns the scheduler on and runs a pass at once; Stop turns it off; the state is kept across launches.
 - **JOB-2** (user) A pass runs every `interval_minutes` (default 10). Two passes never overlap. After wake, an overdue pass runs at once.
-- **JOB-3** (user) Run Now runs one live pass while started. Dry Run runs one pass with no writes and shows the lines; `AutoGit --dry-run` prints them.
-- **JOB-4** (user) The menu shows "Running, next pass in N min" or "Stopped", and the start time and counts (approved, merged, skipped, errors) of the last live pass in the SQLite record (JOB-6, D11). Dry runs do not change it. When the record cannot be read, the menu shows the error.
+- **JOB-3** (user) Run Now runs one live pass while started. Dry Run runs one pass with no writes to GitHub and shows the lines; `AutoGit --dry-run` prints them and writes nothing to the record (the app is its only writer, D12).
+- **JOB-4** (user) The menu shows "Running, next pass in N min" or "Stopped", and the start time and counts (approved, merged, skipped, errors) of the last live pass in the record that has an action or an error (JOB-6, D11, D12); a pass that failed before any action counts as 1 error. Dry runs do not change it. The next pass is due one interval after the start of the last live pass in the record. When the record cannot be read, the menu shows the error.
 - **JOB-5** (user) Open at login is a Settings switch (`SMAppService.mainApp`).
-- **JOB-6** (user) Each action (approve, merge, skip, error) is recorded the moment it finishes: one row in `~/Library/Application Support/Auto Git/auto-git.sqlite` (table `actions`, D10) and one line in the log. Dry runs add rows with `dry_run` 1 and no log line.
+- **JOB-6** (user) Each pass is one row in the record `~/Library/Application Support/Auto Git/auto-git.sqlite` (table `passes`, ADR 0002, D10, D12), with its trigger and the error that stopped it before any action. Each action (approve, merge, skip, error) is recorded the moment it finishes: one row in table `actions` and one line in the log. A Dry Run in the app adds a pass with `dry_run` 1 and no log line. A pass that cannot write its record does not run. At launch the app deletes dry-run passes older than 7 days and skips older than 30 days.
+- **JOB-7** The record's schema version is `PRAGMA user_version`. The app migrates an older file when it opens it, and does not open a file from a newer app (clear error). A damaged file moves aside as `<path>.corrupt-<unix ts>` with its `-wal` and `-shm` files, a new file opens, and one alert names the moved file. Times are Unix seconds (UTC).
 
 ## MRG: Auto merge
 
@@ -46,6 +47,7 @@ Rules:
 - **PRS-2** (user) Linear-style rows: one line, 30 pt high, neutral text, a coloured CI symbol and an approvals capsule, grey hover fill.
 - **PRS-4** (user) Each row shows up to 3 Linear keys after the title as muted chips that open `https://linear.app/<linear_workspace>/issue/<KEY>`; with no workspace (the default) no keys show. Keys come from the title, then the head branch (case-insensitive), then the body; no duplicates; matches in non-Linear URLs and denied prefixes (UTF, SHA, ISO and similar) do not count; a non-empty `linear_team_keys` limits the teams.
 - **PRS-3** (user) Refresh button (Command-R), auto refresh every 5 minutes, "Updated <time>" in the subtitle, `gh` errors in plain text.
+- **PRS-5** At launch My PRs shows the open PRs and the time of their last save from the record (table `pull_requests`, D12) until the first refresh. Each successful fetch saves the open PRs: a stored PR that is no longer open becomes `left`, and a PR that the app merged becomes `merged`. Each change of state, CI, approvals, merge state, draft or head commit of a stored PR adds one `pr_events` row; the first sight of a PR adds none.
 
 ## GH: GitHub account
 

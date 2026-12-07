@@ -69,6 +69,13 @@ final class ListEditorModel {
 }
 
 struct SettingsView: View {
+    /// Names every base branch, so the note never claims a branch that is not in the list.
+    static func mergeBasesNote(_ bases: [String]) -> String {
+        guard !bases.isEmpty else { return "Auto-merge merges nothing until you add a base branch." }
+        let list = ListFormatter.localizedString(byJoining: bases)
+        return "Auto-merge merges PRs into \(list) without you."
+    }
+
     @Bindable var model: SettingsModel
 
     var body: some View {
@@ -138,8 +145,8 @@ struct SettingsView: View {
                     ListEditor(title: "Merge: base branches", help: "Merge only PRs into these branches.",
                                placeholder: "Branch name", items: $model.fields.merge.bases, model: model.mergeBases,
                                add: Validation.add(branch:to:),
-                               warning: model.fields.merge.bases.contains(where: MergeSettings.protectedBases.contains)
-                                   ? "Merges into staging, master, main or production go out without you." : nil)
+                               warning: Self.mergeBasesNote(model.fields.merge.bases),
+                               warningIsRisk: model.fields.merge.bases.contains(where: MergeSettings.protectedBases.contains))
                     Section {
                         TextField("Workspace", text: $model.fields.linearWorkspace)
                     } header: {
@@ -181,6 +188,8 @@ struct ListEditor: View {
     @Bindable var model: ListEditorModel
     let add: (String, [String]) throws -> [String]
     var warning: String? = nil
+    /// Orange triangle when true, a plain info line when false.
+    var warningIsRisk = true
 
     var body: some View {
         Section {
@@ -205,8 +214,8 @@ struct ListEditor: View {
                     .disabled(model.selection.isEmpty)
             }
             if let warning {
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Label(warning, systemImage: warningIsRisk ? "exclamationmark.triangle.fill" : "info.circle")
+                    .foregroundStyle(warningIsRisk ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .font(.callout)
             }
             if let error = model.error {

@@ -53,3 +53,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question: keep the "Last pass" menu line on the text log, or read the SQLite record (D10)?
 - Choice: SQLite. The summary counts the rows of the latest live pass (`dry_run` 0, greatest `pass_started`), so dry runs and backfilled rows of older passes do not change it. The text log stays for people to read (Open Log), and the app no longer parses it.
+
+## D12: Data store v2
+
+- Question: how to store the data that later features need (pass history, PR states and changes) without a new file each time?
+- Choice: one SQLite file with versioned migrations (ADR 0002). Tables `passes`, `actions`, `pull_requests`, `pr_events`; kind-specific data in a JSON `data` column. It replaces the `my-prs.json` cache and the `lastPass` default. Schema and slices: `docs/plans/data-store.md`.

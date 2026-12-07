@@ -15,9 +15,8 @@ build:
 	swift build -c release
 
 # Command Line Tools: swift test does not find the Swift Testing macros without this plugin path.
-# --disable-sandbox: in a sandboxed runner, SwiftPM cannot apply its own manifest sandbox ("sandbox_apply: Operation not permitted").
 test: check-private
-	swift test --disable-sandbox -Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS)
+	swift test -Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS)
 
 # The repo is public: no private term from the user's config (or ~/.config/auto-git/private-words) in files or commits.
 # Python only, run through the interpreter: a sandboxed runner can refuse to start a repo file or a shell ("Operation not permitted").

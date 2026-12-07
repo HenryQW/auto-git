@@ -82,9 +82,18 @@ private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord
     #expect(PRList.activity(summary(2, counts: [.skip: 1]), actions: [record(skip)], when: "x").folded)
 }
 
+@Test func activityShowsARowTimeOnlyWhenItsMinuteIsNotThePassMinute() {
+    let merge = Pass.Action.merge(pr(1), arguments: [])
+    let actions = [59.0, 61].map { merge.record(passID: 1, error: nil, at: t0.addingTimeInterval($0), dryRun: false) }
+    let s = PRList.activity(summary(5, counts: [.merged: 2]), actions: actions, when: "x")
+    #expect(s.rows.map(\.time) == [nil, .clock(t0.addingTimeInterval(61))])
+}
+
 @Test func activityShowsAPassErrorAndOldRowsWithoutPRFacts() {
     let failed = PRList.activity(summary(3, error: "not signed in", counts: [.error: 1]), actions: [], when: "x")
     #expect(failed.rows.count == 1 && failed.rows[0].mark == .error && failed.rows[0].subtitle == "not signed in" && !failed.folded)
+    // The header shows the pass time.
+    #expect(failed.rows[0].time == nil)
 
     var old = record(.approve(ApproveCandidate(number: 7, url: URL(string: "https://github.com/acme/api/pull/7")!, repo: "acme/api",
                                                author: "alice", isDraft: false, base: "dev", latestReviews: [], checks: [])))

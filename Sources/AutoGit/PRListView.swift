@@ -245,7 +245,7 @@ private struct SearchFocus: ViewModifier {
 }
 
 /// Rounds row anatomy: the mark, the title (body, medium) and the subtitle (caption, secondary), then the time (caption2
-/// monospaced) and the grey marks under it. At narrow widths the time and the marks move under the text.
+/// monospaced) and the grey marks under it. At narrow widths the time and the marks move under the text, in one line.
 struct PRRowView: View {
     let row: PRRow
     let state: PRListState
@@ -270,10 +270,11 @@ struct PRRowView: View {
                 .frame(minWidth: 300, maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     text
-                    HStack {
-                        Spacer(minLength: 0)
-                        metadata
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        time
+                        marks
                     }
+                    .fixedSize()
                 }
             }
         }
@@ -298,26 +299,34 @@ struct PRRowView: View {
 
     private var metadata: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            if let time = row.time { Text(Self.text(time)).font(.caption2.monospaced()).foregroundStyle(.secondary) }
-            if row.approvals != nil || !row.issues.isEmpty {
-                HStack(spacing: 8) {
-                    if let n = row.approvals {
-                        HStack(spacing: 2) {
-                            Image(systemName: "checkmark")
-                            Text("\(n)")
-                        }
-                        .help("Approvals")
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(n) approvals")
-                    }
-                    ForEach(row.issues, id: \.key) { IssueMark(issue: $0, hoverID: row.id + " " + $0.key, state: state) }
-                }
-                .font(.caption2.monospaced())
-                .foregroundStyle(.secondary)
-            }
+            time
+            marks
         }
         // The marks are never cut: the title gives way first.
         .fixedSize()
+    }
+
+    @ViewBuilder private var time: some View {
+        if let time = row.time { Text(Self.text(time)).font(.caption2.monospaced()).foregroundStyle(.secondary) }
+    }
+
+    @ViewBuilder private var marks: some View {
+        if row.approvals != nil || !row.issues.isEmpty {
+            HStack(spacing: 8) {
+                if let n = row.approvals {
+                    HStack(spacing: 2) {
+                        Image(systemName: "checkmark")
+                        Text("\(n)")
+                    }
+                    .help("Approvals")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(n) approvals")
+                }
+                ForEach(row.issues, id: \.key) { IssueMark(issue: $0, hoverID: row.id + " " + $0.key, state: state) }
+            }
+            .font(.caption2.monospaced())
+            .foregroundStyle(.secondary)
+        }
     }
 
     private static func text(_ time: RowTime) -> String {

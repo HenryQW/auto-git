@@ -40,7 +40,7 @@ Rules:
 - **SET-1** (user) Settings is four pages of the Auto Git window: General (Schedule, Open at login), Auto Approve and Auto Merge (each with an enabled switch), and Linear. Command-comma and Settings… open General (WIN-3).
 - **SET-2** (user) Save writes `config.json` atomically, sectioned, and keeps unknown keys; a flat (old) file reads as the approve section.
 - **SET-3** (user) Logins are trimmed, use the GitHub login characters, and have no duplicates (case-insensitive).
-- **SET-4** (user) Each Settings page starts with its title (20 pt, semibold) and one callout line in the secondary colour on what the page is for. Each setting row shows its name and, under it, a one-line explanation in the secondary colour; a list shows them above the list. The labels share one maximum width (240 pt), so labels and controls read as two columns.
+- **SET-4** (user) Each Settings page starts with its title (20 pt, semibold) and one callout line in the secondary colour on what the page is for. Each setting row shows its name and, under it, an explanation in the secondary colour that fits one line at the first window size. The labels beside a control share one maximum width (240 pt), so labels and controls read as two columns; a list shows its name and explanation above the list at the full width. An empty list shows "No <list name>" in the secondary colour. The page title and the rows start at 40 pt, as the list sections do (LST-2).
 - **SET-5** (user) Save and Revert show under the Settings page only while a change to `config.json` is not saved, with "Changes are not saved."; Command-S saves. Open at login applies at once (JOB-5).
 - **SET-6** (user) Quit with unsaved settings asks "Save the Settings Before You Quit?" with Save, Don't Save and Cancel; a failed save keeps the app open. The pass interval field updates the setting while the user types.
 
@@ -60,15 +60,15 @@ Rules:
 
 ## WIN: Auto Git window
 
-- **WIN-1** (user) One "Auto Git" window (D15): `Window` id `main`, 880 x 560 pt at first, resizable from 600 x 360 pt, a `NavigationSplitView` with a 230 pt sidebar. Sidebar sections: "Pull requests" (My PRs with the open PR count as a badge, Dry Run, Activity) and "Settings" (General, Auto Approve, Auto Merge, Linear).
-- **WIN-2** (user) The sidebar head shows the app icon (32 pt), "Auto Git" and the version. Its foot shows Report a Bug, which opens a new issue on github.com/HenryQW/auto-git with the Auto Git and macOS versions, and the author line.
+- **WIN-1** (user) One "Auto Git" window (D15): `Window` id `main`, 880 x 560 pt at first, resizable from a 600 x 452 pt window (400 pt under the toolbar; the sidebar's head, pages and foot show with no scrolling), a `NavigationSplitView` with a 230 pt sidebar. Sidebar sections: "Pull requests" (My PRs with the open PR count as a badge, Dry Run, Activity) and "Settings" (General, Auto Approve, Auto Merge, Linear).
+- **WIN-2** (user) The sidebar head shows the app icon (32 pt), "Auto Git" and the version. Its foot shows Report a Bug (its icon and text aligned with the sidebar items), which opens a new issue on github.com/HenryQW/auto-git with the Auto Git and macOS versions, and the author line.
 - **WIN-3** (user) The View menu opens My PRs (Command-1), Dry Run (Command-2) and Activity (Command-3); Settings… in the app menu (Command-comma) opens General. The menu bar menu's items call the same command.
-- **WIN-4** Demo mode: `--demo` shows placeholder data (owner acme; alice, bob, carol; keys like ABC-12), runs no `gh`, writes nothing to GitHub, and reads or saves no real data or settings (its record is a new file in the temp folder). `--demo-scene <my-prs|dry-run|activity|general|auto-approve|auto-merge|linear>` opens that page after launch, and the window stays open. `--demo-appearance light|dark` sets the appearance. Demo windows open without taking focus, so a screenshot check never takes the user's keystrokes.
+- **WIN-4** Demo mode: `--demo` shows placeholder data (owner acme; alice, bob, carol; keys like ABC-12), runs no `gh`, writes nothing to GitHub, and reads or saves no real data or settings (its record is a new file in the temp folder); Settings show no config path. `--demo-scene <my-prs|dry-run|activity|general|auto-approve|auto-merge|linear>` opens that page after launch, and the window stays open. `--demo-appearance light|dark` sets the appearance. Demo windows open without taking focus, so a screenshot check never takes the user's keystrokes.
 
 ## LST: Shared list
 
 - **LST-1** (user) My PRs, Dry Run and Activity use one list view: the toolbar title and subtitle, a search field (Command-F; no match shows the native search empty state), the page's one primary action; sections whose header (a chevron, a tracked caption title, a count or a note) folds them on a click.
-- **LST-2** (user) Rows follow the Rounds anatomy: a 12 pt state mark at 40 pt, the title (body, medium, one line) at 60 pt, the subtitle (caption, secondary; two lines for an error), the time (caption2, monospaced) and grey marks under it. At narrow widths the time and the marks move under the text. Colour is only on the mark (DESIGN.md P4); hover is a grey fill (primary at 8 %); selection is the accent with white text.
+- **LST-2** (user) Rows follow the Rounds anatomy: a 12 pt state mark at 40 pt, the title (body, medium, one line) at 60 pt, the subtitle (caption, secondary; two lines for an error), the time (caption2, monospaced) and grey marks under it. At narrow widths the time and the marks move under the subtitle, in one line at the leading edge. Colour is only on the mark (DESIGN.md P4); hover is a grey fill (primary at 8 %); selection is the accent with white text.
 - **LST-3** (user) A click selects a row and the arrow keys move the selection. Return or a double-click opens the PR; Command-C copies its link. The row menu has Open on GitHub, Copy Link and Open <key> in Linear.
 
 ## DRY: Dry Run
@@ -77,7 +77,7 @@ Rules:
 
 ## ACT: Activity
 
-- **ACT-1** (user) Activity replaces Open Log. It shows the last 100 passes in the record, newest first, one section a pass with its time, trigger and counts; the scope is Live or Dry Runs. Approvals, merges and errors are rows; skips are behind one fold line; a pass with only skips is folded; a pass error is one red row. Rows written before passes stored the PR facts (JOB-6) show "repo #number" as the title and the log line as the subtitle.
+- **ACT-1** (user) Activity replaces Open Log. It shows the last 100 passes in the record, newest first, one section a pass with its time, trigger and counts; the scope is Live or Dry Runs. Approvals, merges and errors are rows; skips are behind one fold line; a pass with only skips is folded; a pass error is one red row. A row shows its time only when its minute is not the pass time in the header. Rows written before passes stored the PR facts (JOB-6) show "repo #number" as the title and the log line as the subtitle.
 
 ## MNU: Menu
 

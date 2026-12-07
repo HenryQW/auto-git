@@ -200,18 +200,21 @@ public enum PRList {
 
     /// Activity: one section for a pass, titled with `when` and its trigger, with its counts as the note. Skips go
     /// behind one fold line; a pass with nothing but skips is folded. A pass error is one red row. Rows written before
-    /// passes stored the PR facts show "repo #number" as the title and the record line as the subtitle.
+    /// passes stored the PR facts show "repo #number" as the title and the record line as the subtitle. A row shows its
+    /// time only when its minute is not the pass's minute, which the header already shows.
     public static func activity(_ pass: PassSummary, actions: [ActionRecord], when: String) -> PRSection {
         var rows: [PRRow] = [], skips: [PRRow] = []
         if let error = pass.error {
             rows.append(PRRow(id: "\(pass.id) error", mark: .error, title: "Pass failed before any action", subtitle: error,
-                              wraps: true, time: .clock(pass.started)))
+                              wraps: true))
         }
         for (i, a) in actions.enumerated() {
             let failed = !a.ok || a.kind == .error
             let ref = a.repo.flatMap { repo in a.number.map { "\(repo) #\($0)" } }
             var row = PRRow(id: "\(pass.id) \(i)", mark: mark(a, failed: failed, dryRun: pass.dryRun), title: ref ?? "Pass error",
-                            subtitle: a.detail, wraps: failed, time: .clock(a.at), url: a.url)
+                            subtitle: a.detail, wraps: failed,
+                            time: Calendar.current.isDate(a.at, equalTo: pass.started, toGranularity: .minute) ? nil : .clock(a.at),
+                            url: a.url)
             if let info = a.info {
                 row.title = info.title
                 let reason = failed ? a.detail : info.reason.map(sentence)

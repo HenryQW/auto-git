@@ -100,7 +100,8 @@ struct MainView: View {
             case .general, .autoApprove, .autoMerge, .linear: SettingsView(model: model.settings, page: page)
             }
         }
-        .frame(minWidth: 600, minHeight: 360)
+        // Tall enough for the sidebar's head, every page and its foot, with no scrolling.
+        .frame(minWidth: 600, minHeight: 400)
         .onAppear {
             // A regular app while the window is open: a Dock icon, Command-Tab and the app menus (as Rounds does).
             NSApp.setActivationPolicy(.regular)
@@ -131,8 +132,9 @@ struct MainView: View {
         Button {
             NSWorkspace.shared.open(Self.bugReportURL)
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "ladybug").frame(width: 24)
+            // The icon centres at 26 pt and the text starts at 40 pt, as in the sidebar items.
+            HStack(spacing: 4) {
+                Image(systemName: "ladybug").frame(width: 20)
                 Text("Report a Bug")
             }
             .frame(maxWidth: .infinity, alignment: .leading)

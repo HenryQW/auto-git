@@ -103,8 +103,8 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
-        // The file that Save writes.
-        .navigationSubtitle("~/.config/auto-git/config.json")
+        // The file that Save writes. Demo mode writes no file, so it shows no path (WIN-4).
+        .navigationSubtitle(Demo.isOn ? "" : "~/.config/auto-git/config.json")
         .onAppear { model.load() }
     }
 
@@ -126,6 +126,9 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        // Rows and the page title start at 40 pt, as the list sections do: 10 pt more than the grouped box's own 20 pt
+        // margin, then its 10 pt inset.
+        .contentMargins(.horizontal, 10, for: .scrollContent)
         // Labels and values are not text to copy; a grouped Form makes LabeledContent values selectable.
         .textSelection(.disabled)
     }
@@ -173,7 +176,7 @@ struct SettingsView: View {
                     Stepper("Minutes between passes", value: $model.fields.intervalMinutes, in: 1...1440).labelsHidden()
                 }
             } label: {
-                described("Pass every", "While started, a pass runs the functions that are on.")
+                described("Pass every", "A pass runs each function that is on.")
             }
             Toggle(isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) })) {
                 described("Open at login", "Passes run only while Auto Git is open.")
@@ -184,7 +187,7 @@ struct SettingsView: View {
     @ViewBuilder private var approve: some View {
         Section {
             Toggle(isOn: $model.fields.approve.enabled) {
-                described("Approve teammates' PRs", "Each pass approves open PRs from the authors below.")
+                described("Approve teammates' PRs", "Approves PRs from the authors below.")
             }
         }
         Section {
@@ -195,7 +198,7 @@ struct SettingsView: View {
                 described("Require green CI", "Approve only when every check passed.")
             }
             Toggle(isOn: $model.fields.approve.approveWithoutChecks) {
-                described("Approve PRs with no checks", "With green CI required, no checks counts as green.")
+                described("Approve PRs with no checks", "A PR with no checks counts as green.")
             }
             .disabled(!model.fields.approve.requireCIGreen)
             TextField(text: $model.fields.approve.reviewBody, prompt: Text("None"), axis: .vertical) {
@@ -217,7 +220,7 @@ struct SettingsView: View {
     @ViewBuilder private var merge: some View {
         Section {
             Toggle(isOn: $model.fields.merge.enabled) {
-                described("Merge my PRs", "Not a draft, CI green, approved, clean, no open thread.")
+                described("Merge my PRs", "Merges the PRs in Ready to merge.")
             }
             .help("Merge when not a draft, CI is green, approvals are met, the merge state is clean and no review thread is open.")
         }
@@ -242,7 +245,7 @@ struct SettingsView: View {
     @ViewBuilder private var linear: some View {
         Section {
             TextField(text: $model.fields.linearWorkspace, prompt: Text("None")) {
-                described("Workspace", "Keys link to linear.app/<workspace>. Empty: no keys show.")
+                described("Workspace", "Keys open linear.app/<name>. Empty: off.")
             }
         }
         ListEditor(title: "Team keys", help: "Only keys of these teams link. Empty: all teams.",
@@ -265,10 +268,13 @@ struct ListEditor: View {
 
     var body: some View {
         Section {
-            described(title, help)
+            // No control beside it, so the explanation takes the full width.
+            described(title, help, column: false)
             List(items, id: \.self, selection: $model.selection) { Text($0) }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
                 .frame(height: 96)
+                // An empty list says so (DESIGN.md P7).
+                .overlay { if items.isEmpty { Text("No \(title.lowercased())").foregroundStyle(.secondary) } }
                 .onDeleteCommand(perform: remove)
                 .accessibilityLabel(title)
             HStack(spacing: 6) {
@@ -315,17 +321,12 @@ struct ListEditor: View {
     }
 }
 
-extension View {
-    /// The label column of every Settings page: one maximum width, so labels and controls read as two columns.
-    func labelColumn() -> some View { frame(maxWidth: 240, alignment: .leading) }
-}
-
-/// A setting's name and, under it in the secondary colour, what it does. The same maximum width on every row keeps the
-/// labels one column and the controls another.
-@MainActor func described(_ title: String, _ explanation: String) -> some View {
+/// A setting's name and, under it in the secondary colour, what it does. In the label column (`column`), one maximum
+/// width on every row keeps the labels one column and the controls another.
+@MainActor func described(_ title: String, _ explanation: String, column: Bool = true) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         Text(title)
         Text(explanation).font(.callout).foregroundStyle(.secondary)
     }
-    .labelColumn()
+    .frame(maxWidth: column ? 240 : .infinity, alignment: .leading)
 }

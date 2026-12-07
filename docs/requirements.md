@@ -36,4 +36,5 @@ Rules:
 
 - **PRS-1** (user) My PRs lists the user's open PRs with repo, number, title, base branch, draft, CI state and approvals, newest update first; a click opens the PR.
 - **PRS-2** (user) Linear-style rows: one line, 30 pt high, neutral text, a coloured CI symbol and an approvals capsule, grey hover fill.
+- **PRS-4** (user) Each row shows up to 3 Linear keys after the title as muted chips that open `https://linear.app/<linear_workspace>/issue/<KEY>`. Keys come from the title, then the head branch (case-insensitive), then the body; no duplicates; matches in non-Linear URLs and denied prefixes (UTF, SHA, ISO and similar) do not count; a non-empty `linear_team_keys` limits the teams.
 - **PRS-3** (user) Refresh button (Command-R), auto refresh every 5 minutes, "Updated <time>" in the subtitle, `gh` errors in plain text.

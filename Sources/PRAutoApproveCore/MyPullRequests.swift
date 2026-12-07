@@ -49,6 +49,8 @@ public struct PullRequest: Identifiable, Equatable, Sendable {
     /// Distinct reviewers whose latest review is an approval.
     public let approvals: Int
     public let ci: CIState
+    /// Linear issue keys from the title, head branch and body; at most 3.
+    public let linearKeys: [String]
 }
 
 public enum MyPullRequests {
@@ -59,7 +61,7 @@ public enum MyPullRequests {
       search(query: "is:pr is:open author:@me archived:false", type: ISSUE, first: 100) {
         nodes {
           ... on PullRequest {
-            number title url isDraft baseRefName updatedAt reviewDecision
+            number title url isDraft baseRefName headRefName body updatedAt reviewDecision
             repository { nameWithOwner }
             latestReviews(first: 100) { nodes { state author { login } } }
             commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
@@ -94,6 +96,8 @@ public enum MyPullRequests {
             let url: URL
             let isDraft: Bool
             let baseRefName: String
+            let headRefName: String
+            let body: String?
             let updatedAt: Date
             let reviewDecision: String?
             let repository: Repo
@@ -109,7 +113,7 @@ public enum MyPullRequests {
     }
 
     /// Parses the GraphQL response; newest update first.
-    public static func parse(_ json: Data) throws -> [PullRequest] {
+    public static func parse(_ json: Data, teamKeys: [String] = []) throws -> [PullRequest] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let r = try decoder.decode(Response.self, from: json)
@@ -122,7 +126,9 @@ public enum MyPullRequests {
             let contexts = n.commits.nodes.last?.commit.statusCheckRollup?.contexts.nodes ?? []
             return PullRequest(repo: n.repository.nameWithOwner, number: n.number, title: n.title, url: n.url,
                                base: n.baseRefName, isDraft: n.isDraft, updatedAt: n.updatedAt,
-                               reviewDecision: n.reviewDecision, approvals: approvers.count, ci: CIState(contexts: contexts))
+                               reviewDecision: n.reviewDecision, approvals: approvers.count, ci: CIState(contexts: contexts),
+                               linearKeys: LinearKeys.extract(title: n.title, branch: n.headRefName, body: n.body ?? "",
+                                                              teamKeys: teamKeys))
         }
         .sorted { $0.updatedAt > $1.updatedAt }
     }

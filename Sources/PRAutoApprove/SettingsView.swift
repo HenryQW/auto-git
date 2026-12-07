@@ -12,6 +12,7 @@ final class SettingsModel {
     let authors = ListEditorModel()
     let owners = ListEditorModel()
     let bases = ListEditorModel()
+    let teams = ListEditorModel()
 
     var isDirty: Bool { fields != saved }
 
@@ -90,6 +91,17 @@ struct SettingsView: View {
                     ListEditor(title: "Excluded base branches", help: "PRs into these branches are never approved.",
                                placeholder: "Branch name", items: $model.fields.excludeBases, model: model.bases,
                                add: Validation.add(branch:to:))
+                    Section {
+                        TextField("Workspace", text: $model.fields.linearWorkspace)
+                    } header: {
+                        Text("Linear")
+                    } footer: {
+                        Text("My PRs links Linear keys to linear.app/<workspace>/issue/<key>.")
+                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ListEditor(title: "Linear team keys", help: "When not empty, My PRs links only keys of these teams.",
+                               placeholder: "Team key", items: $model.fields.linearTeamKeys, model: model.teams,
+                               add: Validation.add(teamKey:to:))
                     Section {
                         TextField("Review body", text: $model.fields.reviewBody, axis: .vertical)
                             .labelsHidden()

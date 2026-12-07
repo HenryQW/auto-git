@@ -9,6 +9,10 @@ public struct ConfigFields: Equatable, Sendable {
     public var approveWithoutChecks = false
     public var excludeBases: [String] = []
     public var reviewBody = ""
+    /// The Linear workspace slug in issue links.
+    public var linearWorkspace = LinearKeys.defaultWorkspace
+    /// When not empty, only keys of these Linear teams count as links.
+    public var linearTeamKeys: [String] = []
 
     public init() {}
 }
@@ -19,6 +23,8 @@ public enum ConfigError: LocalizedError, Equatable {
     case empty
     case invalidLogin(String)
     case invalidBranch(String)
+    case invalidTeamKey(String)
+    case invalidWorkspace(String)
     case duplicate(String)
 
     public var errorDescription: String? {
@@ -28,6 +34,8 @@ public enum ConfigError: LocalizedError, Equatable {
         case .empty: "Type a value first."
         case .invalidLogin(let s): "\"\(s)\" is not a valid GitHub login. Use letters, digits and single hyphens, at most 39 characters, with no hyphen at the start or end."
         case .invalidBranch(let s): "\"\(s)\" is not a valid branch name."
+        case .invalidTeamKey(let s): "\"\(s)\" is not a valid Linear team key. Use 2 to 10 letters or digits, starting with a letter."
+        case .invalidWorkspace(let s): "\"\(s)\" is not a valid Linear workspace. Use lower-case letters, digits and hyphens."
         case .duplicate(let s): "\"\(s)\" is already in the list."
         }
     }
@@ -54,6 +62,8 @@ public struct ConfigDocument {
         try read("approve_without_checks") { f.approveWithoutChecks = $0 }
         try read("exclude_bases") { f.excludeBases = $0 }
         try read("review_body") { f.reviewBody = $0 }
+        try read("linear_workspace") { f.linearWorkspace = $0 }
+        try read("linear_team_keys") { f.linearTeamKeys = $0 }
         fields = f
     }
 
@@ -68,6 +78,8 @@ public struct ConfigDocument {
         out["approve_without_checks"] = f.approveWithoutChecks
         out["exclude_bases"] = f.excludeBases
         out["review_body"] = f.reviewBody
+        out["linear_workspace"] = f.linearWorkspace
+        out["linear_team_keys"] = f.linearTeamKeys
         var data = try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         data.append(0x0A)
         return data
@@ -112,12 +124,24 @@ public enum Validation {
         return list + [s]
     }
 
+    /// Linear team keys are stored upper case.
+    public static func add(teamKey input: String, to list: [String]) throws -> [String] {
+        let s = input.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !s.isEmpty else { throw ConfigError.empty }
+        guard s.wholeMatch(of: /[A-Z][A-Z0-9]{1,9}/) != nil else { throw ConfigError.invalidTeamKey(s) }
+        guard !list.contains(s) else { throw ConfigError.duplicate(s) }
+        return list + [s]
+    }
+
     /// Trims and checks every list again, because config.json can hold values that the app did not add.
     public static func validate(_ fields: ConfigFields) throws -> ConfigFields {
         var f = fields
         f.authors = try f.authors.reduce([]) { try add(login: $1, to: $0) }
         f.owners = try f.owners.reduce([]) { try add(login: $1, to: $0) }
         f.excludeBases = try f.excludeBases.reduce([]) { try add(branch: $1, to: $0) }
+        f.linearTeamKeys = try f.linearTeamKeys.reduce([]) { try add(teamKey: $1, to: $0) }
+        f.linearWorkspace = f.linearWorkspace.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard f.linearWorkspace.wholeMatch(of: /[a-z0-9][a-z0-9-]*/) != nil else { throw ConfigError.invalidWorkspace(f.linearWorkspace) }
         return f
     }
 }

@@ -25,3 +25,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 ## D5: Ad hoc signing
 
 - Choice: `make app` signs ad hoc. The app needs no macOS permission, so a new signature at each build loses nothing.
+
+## D6: Linear keys from PR text, not from the Linear API
+
+- Question: ask Linear for issues linked to each PR, or read keys from the PR's own text?
+- Choice: read the title, head branch and body (one GraphQL query, no Linear token). Config keys `linear_workspace` (default `acme`) and `linear_team_keys`; the script ignores both.

@@ -11,6 +11,7 @@ final class PRsModel {
     var loading = false
     /// The row under the pointer; kept here because a view cannot own state without @State.
     var hovered: URL?
+    var workspace = LinearKeys.defaultWorkspace
 
     var menuText: String {
         if error != nil { return "cannot load" }
@@ -22,6 +23,16 @@ final class PRsModel {
         guard !loading else { return }
         loading = true
         defer { loading = false }
+        // config.json is read at each refresh, so a Settings change shows at the next one.
+        var teamKeys: [String] = []
+        var configError: String?
+        do {
+            let f = try ConfigDocument.load(from: Job.config).fields
+            workspace = f.linearWorkspace
+            teamKeys = f.linearTeamKeys
+        } catch {
+            configError = "Cannot read \(Job.config.path): \(error.localizedDescription) Linear links use the defaults."
+        }
         do {
             let r = try await Shell.run("/usr/bin/env", ["gh", "api", "graphql", "-f", "query=\(MyPullRequests.query)"],
                                         env: Job.environment())
@@ -29,9 +40,9 @@ final class PRsModel {
                 error = "gh exited with status \(r.status). \(r.message)"
                 return
             }
-            prs = try MyPullRequests.parse(Data(r.out.utf8))
+            prs = try MyPullRequests.parse(Data(r.out.utf8), teamKeys: teamKeys)
             updated = Date()
-            error = nil
+            error = configError
         } catch {
             self.error = error.localizedDescription
         }
@@ -85,8 +96,7 @@ struct PRRow: View {
     @Bindable var model: PRsModel
 
     var body: some View {
-        Button { NSWorkspace.shared.open(pr.url) } label: {
-            HStack(spacing: 8) {
+        HStack(spacing: 8) {
                 CIDot(state: pr.ci)
                 Image(systemName: pr.isDraft ? "circle.dashed" : "arrow.triangle.pull")
                     .font(.system(size: 11))
@@ -95,6 +105,9 @@ struct PRRow: View {
                 Text(pr.title)
                     .foregroundStyle(pr.isDraft ? .secondary : .primary)
                     .lineLimit(1)
+                ForEach(pr.linearKeys, id: \.self) { key in
+                    LinearChip(key: key, url: LinearKeys.url(for: key, workspace: model.workspace))
+                }
                 Spacer(minLength: 12)
                 Text(verbatim: "\(pr.repo.split(separator: "/").last ?? "")#\(pr.number)")
                     .foregroundStyle(.secondary)
@@ -119,16 +132,17 @@ struct PRRow: View {
             .frame(height: 30)
             .background(model.hovered == pr.id ? Color.primary.opacity(0.06) : .clear, in: .rect(cornerRadius: 6))
             .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        // A tap gesture, not a Button, so the Linear chips inside stay their own buttons.
+        .onTapGesture { NSWorkspace.shared.open(pr.url) }
         .onHover { inside in
             if inside { model.hovered = pr.id } else if model.hovered == pr.id { model.hovered = nil }
         }
         .help("\(pr.repo)#\(pr.number) into \(pr.base). Click to open on GitHub.")
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(pr.title), \(pr.repo) number \(pr.number)\(pr.isDraft ? ", draft" : "")")
         .accessibilityValue("CI \(pr.ci.rawValue), \(pr.approvals) approvals, into \(pr.base)")
         .accessibilityAddTraits(.isLink)
+        .accessibilityAction { NSWorkspace.shared.open(pr.url) }
     }
 }
 
@@ -142,6 +156,26 @@ extension PRRow {
         case ..<86_400: "\(s / 3600)h"
         default: "\(s / 86_400)d"
         }
+    }
+}
+
+/// A small muted key that opens the Linear issue.
+struct LinearChip: View {
+    let key: String
+    let url: URL?
+
+    var body: some View {
+        Button(key) { url.map { _ = NSWorkspace.shared.open($0) } }
+            .buttonStyle(.plain)
+            .font(.system(size: 10, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(.quaternary, in: .rect(cornerRadius: 4))
+            .fixedSize()
+            .help("Open \(key) in Linear")
+            .accessibilityLabel("Linear issue \(key)")
     }
 }
 

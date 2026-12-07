@@ -23,6 +23,9 @@ The user's own open PRs, from `gh` (author `@me`).
 **Approvals**:
 The number of distinct reviewers whose latest review is an approval.
 
+**Linear key**:
+A Linear issue identifier such as `ABC-3226`, found in a PR's title, branch or body.
+
 **CI state**:
 Passing, failing, pending or none, by the same rules as the script's `ci_green`.
 

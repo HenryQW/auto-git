@@ -6,7 +6,7 @@ private func node(_ n: Int, updated: String, reviews: String = "[]", checks: Str
     let rollup = checks.map { #"{"contexts": {"nodes": \#($0)}}"# } ?? "null"
     return """
     {"number": \(n), "title": "PR \(n)", "url": "https://github.com/o/r/pull/\(n)", "isDraft": false,
-     "baseRefName": "dev", "updatedAt": "\(updated)", "reviewDecision": "REVIEW_REQUIRED",
+     "baseRefName": "dev", "headRefName": "henry/abc-\(n)-fix", "body": "See https://github.com/o/r/pull/ABC-1", "updatedAt": "\(updated)", "reviewDecision": "REVIEW_REQUIRED",
      "repository": {"nameWithOwner": "o/r"}, "latestReviews": {"nodes": \(reviews)},
      "commits": {"nodes": [{"commit": {"statusCheckRollup": \(rollup)}}]}}
     """
@@ -60,4 +60,11 @@ private func ci(_ checks: String?) throws -> CIState {
 @Test func graphQLErrorsThrow() {
     let data = Data(#"{"data": null, "errors": [{"message": "Bad credentials"}]}"#.utf8)
     #expect(throws: MyPullRequests.QueryError.self) { try MyPullRequests.parse(data) }
+}
+
+@Test func parseAddsLinearKeysFromBranch() throws {
+    let pr = try #require(MyPullRequests.parse(response(node(42, updated: "2026-12-07T10:00:00Z", checks: nil))).first)
+    #expect(pr.linearKeys == ["ABC-42"])
+    let filtered = try #require(MyPullRequests.parse(response(node(42, updated: "2026-12-07T10:00:00Z", checks: nil)), teamKeys: ["XYZ"]).first)
+    #expect(filtered.linearKeys.isEmpty)
 }

@@ -74,3 +74,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - `actions.data` stays NULL until a reader needs it.
   - The models share one connection (`SharedStore`). Its alerts wait for the run loop, because `NSApp` is nil while the app starts.
   - The record holds no GitHub login, so the menu shows "GitHub: checking" until the first fetch after launch (about 2 s).
+
+## D15: One window with a sidebar, Rounds colour roles
+
+- Question (2026-12-08): which window model (mockups A, B, C in `.context/mockups`), and which colour model: DESIGN.md P4 (yellow warning, red error) or the Rounds roles that D13 adopts?
+- Choice: A (Henry picked it). One "Auto Git" window with a sidebar: My PRs, Dry Run, Activity, then the Settings pages, as the macos-app rule for workspace apps says. One list view (`PRListView`, `PRRow`) serves every list. Activity reads the record and replaces Open Log. The app shows a Dock icon while the window is open, as Rounds does. Colours follow Rounds; DESIGN.md P4 changes. Rejected: B (three toolbars to keep the same, a window for each feature), C (custom panel, weak keyboard and VoiceOver path). Plan: `docs/plans/ui-window.md`.

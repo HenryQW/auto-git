@@ -4,17 +4,17 @@ How Auto Git should feel, and the ideas behind each screen. Specific rules (size
 
 ## Character
 
-A quiet switch. The menu bar icon says if Auto Git is started; the menu says when the next pass runs and what the last one did. It speaks with an alert only when a command fails. The My PRs window is a dense, Linear-style list: one line a PR, neutral text, colour only for CI state and approvals.
+A quiet switch. The menu bar icon says if Auto Git is started; the menu says when the next pass runs and what the last one did. It speaks with an alert only when a command fails. The Auto Git window holds every list and setting behind one sidebar, as Mail or Reminders do. Its lists (My PRs, Dry Run, Activity) are one dense, Linear-style list view: a state mark, a title, a grey reason, a time; colour only on the mark.
 
 ## Principles
 
 1. **Native first.** System controls, fonts, colours and materials with their default look. Custom drawing only where the data needs it, and then with system colours, fonts and hit areas, so it reads as part of the system.
 2. **Minimal.** Every element earns its place. Hierarchy comes from layout and grouping, not from decoration: no custom backgrounds, borders, gradients or shadows for emphasis. A crowded toolbar is a signal to remove or demote actions.
 3. **Not flashy.** Normal is quiet: no colour and no motion. Motion explains a change and never decorates. Reduce Motion turns it off.
-4. **Colour is information.** Three roles, never mixed:
-   - Status: yellow for a warning, red for an error, only when something is wrong.
-   - Interaction: the system accent marks the selection.
-   - Identity (only if the app needs it): stable per item, never red or yellow.
+4. **Colour is information.** The Rounds roles (D15), never mixed:
+   - State, on a small mark or a short label only: orange needs the user, blue runs, green is ready or done, red is a failure, grey has nothing to do. Merged is GitHub purple, on the mark only.
+   - Interaction: the system accent marks the selection; hover is a grey fill (primary at 8 %). The two never look alike.
+   - Actions (menu items, buttons) have no colour.
    Colour is never the only cue; a shape or text goes with it.
 5. **Overview first, details on demand.** The main view gives the shape at a glance; a selection shows details; a double-click goes one level deeper.
 6. **Stable.** The window never resizes itself, controls do not jump, numbers keep their column.

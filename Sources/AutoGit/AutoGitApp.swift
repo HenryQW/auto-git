@@ -41,7 +41,7 @@ final class AppModel {
 
     var symbol: String {
         if prs.github?.blocksJob == true { return "exclamationmark.triangle" }
-        return isOn ? "arrow.triangle.merge" : "pause.circle"
+        return isOn ? "checkmark.seal.fill" : "seal"
     }
 
     var statusText: String {
@@ -189,34 +189,53 @@ struct MenuContent: View {
 
     var body: some View {
         switch model.prs.github {
-        case .signedIn(let user): Text("GitHub: \(user.login)")
-        case let state?: Text("⚠︎ \(state.menuWarning ?? "")")
-        case nil: Text("GitHub: checking")
+        case .signedIn(let user): row("GitHub: \(user.login)", "person.crop.circle.fill")
+        case let state?: row(state.menuWarning ?? "", "exclamationmark.triangle.fill", .systemOrange)
+        case nil: row("GitHub: checking", "person.crop.circle")
         }
         Divider()
-        Text(model.statusText)
-        Text(model.lastRunText)
+        row(model.statusText, statusIcon.name, statusIcon.color)
+        row(model.lastRunText, "clock")
         Divider()
-        Button("Start") { model.start() }.disabled(model.isOn || ghBlocks)
-        Button("Stop") { model.stop() }.disabled(!model.isOn)
-        Button("Run Now") { model.runNow() }.disabled(!model.isOn || model.passRunning || ghBlocks)
-        Button("Dry Run") {
+        item("Start", "play.fill", .systemGreen, disabled: model.isOn || ghBlocks) { model.start() }
+        item("Stop", "stop.fill", .systemRed, disabled: !model.isOn) { model.stop() }
+        item("Run Now", "bolt.fill", .systemBlue, disabled: !model.isOn || model.passRunning || ghBlocks) { model.runNow() }
+        item("Dry Run", "eye", disabled: model.dryRun.running) {
             open("dry-run")
             model.dryRun.run()
         }
-        .disabled(model.dryRun.running)
         Divider()
-        Text("My PRs: \(model.prs.menuText)")
-        Button("My PRs…") { open("my-prs") }
+        row("My PRs: \(model.prs.menuText)", "arrow.triangle.pull")
+        item("My PRs…", "list.bullet.rectangle") { open("my-prs") }
         Divider()
-        Button("Open Log") { model.openLog() }
-        Button("Settings…") {
+        item("Open Log", "doc.text") { model.openLog() }
+        item("Settings…", "gearshape") {
             NSApp.activate(ignoringOtherApps: true)
             openSettings()
         }
         .keyboardShortcut(",")
         Divider()
-        Button("Quit Auto Git") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        item("Quit Auto Git", "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    private var statusIcon: (name: String, color: NSColor) {
+        if !model.isOn { return ("pause.circle.fill", .systemGray) }
+        if model.passRunning { return ("arrow.triangle.2.circlepath", .systemBlue) }
+        return ("circle.fill", .systemGreen)
+    }
+
+    /// A menu label row (not clickable) with an icon.
+    private func row(_ title: String, _ symbol: String, _ color: NSColor? = nil) -> some View {
+        Label { Text(title) } icon: { MenuIcon.image(symbol, color) }
+    }
+
+    /// A menu button with an icon; the colour shows only while it is enabled.
+    private func item(_ title: String, _ symbol: String, _ color: NSColor? = nil,
+                      disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label { Text(title) } icon: { MenuIcon.image(symbol, disabled ? nil : color) }
+        }
+        .disabled(disabled)
     }
 
     /// No gh or no gh login: a pass would fail, so it does not start.
@@ -225,5 +244,18 @@ struct MenuContent: View {
     private func open(_ id: String) {
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: id)
+    }
+}
+
+/// NSMenu draws SF Symbols as monochrome templates, so a coloured icon needs a non-template NSImage.
+enum MenuIcon {
+    static func image(_ symbol: String, _ color: NSColor?) -> Image {
+        guard let color,
+              let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [color])) else {
+            return Image(systemName: symbol)
+        }
+        img.isTemplate = false
+        return Image(nsImage: img)
     }
 }

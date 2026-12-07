@@ -32,11 +32,13 @@ import Testing
 
 @Test func linkUsesWorkspace() {
     #expect(LinearKeys.url(for: "ABC-1", workspace: "acme")?.absoluteString == "https://linear.app/acme/issue/ABC-1")
+    #expect(LinearKeys.url(for: "ABC-1", workspace: "") == nil)
 }
 
 @Test func configReadsLinearKeysAndDefaults() throws {
     let f = try ConfigDocument(data: Data(#"{"authors": [], "linear_team_keys": ["abc"]}"#.utf8)).fields
-    #expect(f.linearWorkspace == "acme")
+    #expect(f.linearWorkspace == "")
+    #expect(try Validation.validate(f).linearWorkspace == "")
     #expect(try Validation.validate(f).linearTeamKeys == ["ABC"])
     var bad = f
     bad.linearWorkspace = "Acme Inc"

@@ -152,7 +152,7 @@ struct SettingsView: View {
                     } header: {
                         Text("Linear")
                     } footer: {
-                        Text("My PRs links Linear keys to linear.app/<workspace>/issue/<key>.")
+                        Text("My PRs links Linear keys to linear.app/<workspace>/issue/<key>. Empty: no keys show.")
                             .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ListEditor(title: "Linear team keys", help: "When not empty, My PRs links only keys of these teams.",

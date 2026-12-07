@@ -122,8 +122,9 @@ struct PRRow: View {
                 Text(pr.title)
                     .foregroundStyle(pr.isDraft ? .secondary : .primary)
                     .lineLimit(1)
+                // No workspace, no link: a chip that cannot open is not shown.
                 ForEach(pr.linearKeys, id: \.self) { key in
-                    LinearChip(key: key, url: LinearKeys.url(for: key, workspace: model.config.linearWorkspace))
+                    LinearKeys.url(for: key, workspace: model.config.linearWorkspace).map { LinearChip(key: key, url: $0) }
                 }
                 Spacer(minLength: 12)
                 MergeChip(block: MergeRules.block(pr, settings: model.config.merge))
@@ -285,10 +286,10 @@ struct MergeChip: View {
 /// A small muted key that opens the Linear issue.
 struct LinearChip: View {
     let key: String
-    let url: URL?
+    let url: URL
 
     var body: some View {
-        Button(key) { url.map { _ = NSWorkspace.shared.open($0) } }
+        Button(key) { NSWorkspace.shared.open(url) }
             .buttonStyle(.plain)
             .font(.system(size: 10, weight: .medium))
             .monospacedDigit()

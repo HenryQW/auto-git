@@ -2,7 +2,8 @@ import Foundation
 
 /// Finds Linear issue keys (for example ABC-3226) in a PR's title, head branch and body.
 public enum LinearKeys {
-    public static let defaultWorkspace = "acme"
+    /// Empty: no workspace, so My PRs shows no keys until the user sets one.
+    public static let defaultWorkspace = ""
     public static let maxPerPR = 3
     /// Prefixes that look like team keys but name standards, hashes or encodings.
     static let deny: Set<String> = ["UTF", "SHA", "ISO", "RFC", "AES", "RSA", "TLS", "SSL", "HTTP", "MD", "CVE", "PEP",
@@ -28,7 +29,8 @@ public enum LinearKeys {
     }
 
     public static func url(for key: String, workspace: String) -> URL? {
-        URL(string: "https://linear.app/\(workspace)/issue/\(key)")
+        guard !workspace.isEmpty else { return nil }
+        return URL(string: "https://linear.app/\(workspace)/issue/\(key)")
     }
 
     private static func matches(in s: String) -> [String] {

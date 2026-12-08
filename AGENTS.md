@@ -22,7 +22,7 @@ Code: `Sources/AutoGitCore` (models, storage, rules; no UI imports), `Sources/Au
 - `make test`: the only way to run tests (it passes the Swift Testing plugin path).
 - `make app`: builds and signs `.build/Auto Git.app` with the `Auto Git Self-Signed` identity when the keychain has it, else ad hoc with a warning. An ad hoc build loses every macOS permission (Input Monitoring, Accessibility, login items) at each rebuild.
 - `make install-app`: copies the app to `~/Applications`. No root.
-- `make cert`: changes the login keychain and asks for the user's password. Agents never run it; ask the user before the first build that the user grants a permission. Never sign with another app's identity.
+- `make cert`: changes the login keychain and asks for the user's password. The identity lives in 1Password (item "Auto Git code signing certificate", account and vault in `~/.config/auto-git/signing.env`): the script imports it when the item exists, else makes one and saves it there first; `Scripts/make-cert.sh --replace` replaces a local identity that was never saved. Agents never run it; ask the user before the first build that the user grants a permission. Never sign with another app's identity.
 - Linker "search path ... not found" warnings are harmless toolchain noise.
 
 ## Toolchain and platform traps

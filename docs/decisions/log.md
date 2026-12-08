@@ -260,3 +260,10 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - A pass that fails with the same error as the pass before (offline after a wake) posts no notice again.
   - The details query asks `totalCount`; more than 100 checks shows "N more on GitHub". Check URLs decode as text, so an empty URL is no link and not a parse error.
   - The details fetch runs in a task that the model owns and keeps its result only while the entry still waits for that head commit, so a closed row or a new commit cannot leave a spinner or a false gh error.
+
+## D36: The signing identity lives in 1Password
+
+- Question (2026-12-08): Henry ran `make cert` and asked to save the identity in 1Password and reuse it.
+- Choice: `Scripts/make-cert.sh` imports the identity from the 1Password item "Auto Git code signing certificate" (a `p12` file and a `p12 password` field, as Rounds keeps its certificate) when the item exists, so each Mac and each new keychain signs as the same app and keeps its macOS permissions. With no item, it makes a new identity and saves it before the import; it refuses a local identity that 1Password does not hold. The account and vault come from `~/.config/auto-git/signing.env`, so the public repo names neither. The password reaches `op` on stdin, never as an argument.
+- The identity from the first `make cert` is replaced, not exported: `security export` exports every identity of the login keychain (five here), one prompt each, and nothing is signed with it yet. `--replace` deletes it, with its trust setting.
+- Known gap, as before: `security import -P` takes the p12 password as an argument for the moment of the import.

@@ -32,13 +32,19 @@ public struct PassSummary: Equatable, Sendable {
 
     /// For example "2 approved, 5 skipped, 1 error". Kinds with no action are left out.
     public var countsText: String {
-        let names: [(Kind, String, String)] = [
-            (.approved, "approved", "approved"), (.wouldApprove, "would approve", "would approve"),
-            (.merged, "merged", "merged"), (.wouldMerge, "would merge", "would merge"), (.closed, "closed", "closed"),
-            (.skip, "skipped", "skipped"), (.error, "error", "errors"),
+        countChips.map(\.text).joined(separator: ", ")
+    }
+
+    /// The counts of `countsText` as chips, in the same order, each with the colour of its outcome (ACT-1): green done
+    /// or would be done, purple merged, grey closed or skipped, red an error.
+    public var countChips: [Chip] {
+        let names: [(Kind, String, String, RowMark.Tone)] = [
+            (.approved, "approved", "approved", .ready), (.wouldApprove, "would approve", "would approve", .ready),
+            (.merged, "merged", "merged", .merged), (.wouldMerge, "would merge", "would merge", .ready),
+            (.closed, "closed", "closed", .muted), (.skip, "skipped", "skipped", .muted), (.error, "error", "errors", .failed),
         ]
-        return names.compactMap { kind, one, many in
-            counts[kind].map { "\($0) \($0 == 1 ? one : many)" }
-        }.joined(separator: ", ")
+        return names.compactMap { kind, one, many, tone in
+            counts[kind].map { Chip("\($0) \($0 == 1 ? one : many)", tone: tone) }
+        }
     }
 }

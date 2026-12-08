@@ -240,8 +240,16 @@ struct PRListView<Empty: View>: View {
         .fixedSize()
     }
 
+    /// The count chips (ACT-1), else the plain note. The fold button reads the note to VoiceOver.
     @ViewBuilder private func sectionNote(_ s: PRSection) -> some View {
-        if let note = s.note { Text(note).fontWeight(.regular).fixedSize() }
+        if !s.badges.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(s.badges, id: \.text) { ChipView(chip: $0) }
+            }
+            .fixedSize()
+        } else if let note = s.note {
+            Text(note).fontWeight(.regular).fixedSize()
+        }
     }
 
     /// One line for the rows behind the fold ("6 skipped"); a click shows or hides them.
@@ -290,11 +298,17 @@ struct PRListView<Empty: View>: View {
             .contextMenu { menu(row) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(row.mark.name), \(row.title)")
-            .accessibilityValue(row.subtitle)
+            .accessibilityValue(Self.accessibilityValue(row))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { open(row) }
             .accessibilityActions { menu(row) }
             .id(row.id)
+    }
+
+    /// The subtitle, the reason and the approvals, as the row reads them to VoiceOver.
+    private static func accessibilityValue(_ row: PRRow) -> String {
+        let approvals = row.approvals.map { "\($0) approvals" + (row.approved ? ", approved" : "") }
+        return [row.subtitle, row.reason?.text, approvals].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The row menu. Return and Command-C work on the selected row without it.
@@ -402,12 +416,18 @@ struct PRRowView: View {
                 .fontWeight(.medium)
                 .lineLimit(1)
                 .foregroundStyle(row.dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-            if !row.subtitle.isEmpty {
-                Text(row.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(row.wraps ? 2 : 1)
-                    .fixedSize(horizontal: false, vertical: true)
+            if !row.subtitle.isEmpty || row.reason != nil {
+                // The reason chip is never cut: the subtitle gives way first.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if !row.subtitle.isEmpty {
+                        Text(row.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(row.wraps ? 2 : 1)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let reason = row.reason { ChipView(chip: reason).fixedSize() }
+                }
             }
         }
         // 20 pt a button, 4 pt between them, 8 pt before them.
@@ -445,9 +465,12 @@ struct PRRowView: View {
                         Image(systemName: "checkmark")
                         Text("\(n)")
                     }
-                    .help("Approvals")
+                    // Green when the review decision is APPROVED (LST-2); white in a selected row.
+                    .foregroundStyle(row.approved && prominence != .increased ? AnyShapeStyle(RowMark.Tone.ready.textColor)
+                                                                              : AnyShapeStyle(.secondary))
+                    .help(row.approved ? "Approvals, approved" : "Approvals")
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(n) approvals")
+                    .accessibilityLabel("\(n) approvals" + (row.approved ? ", approved" : ""))
                 }
                 ForEach(row.issues, id: \.key) { IssueMark(issue: $0, hoverID: row.id + " " + $0.key, state: state) }
             }
@@ -508,15 +531,48 @@ private struct RowCommandButton: View {
     }
 }
 
+/// A reason or a count as a chip (LST-4, ACT-1): caption, semibold, the tone's text colour on the tone at 15 %. A grey
+/// chip is quiet: the secondary colour and no fill, because waiting is normal. In a selected row (accent fill) the text
+/// is white on white at 20 %.
+struct ChipView: View {
+    let chip: Chip
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let selected = prominence == .increased, quiet = chip.tone == .muted
+        Text(chip.text)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(selected ? AnyShapeStyle(.white) : quiet ? AnyShapeStyle(.secondary) : AnyShapeStyle(chip.tone.textColor))
+            .padding(.horizontal, quiet ? 0 : 5)
+            .background(quiet ? Color.clear : selected ? Color.white.opacity(0.2) : chip.tone.color.opacity(0.15), in: .rect(cornerRadius: 4))
+    }
+}
+
 extension RowMark.Tone {
-    /// The Rounds colour roles (DESIGN.md P4).
-    var color: Color {
+    /// The Rounds colour roles (DESIGN.md P4), for marks.
+    var color: Color { Color(nsColor: nsColor) }
+
+    private var nsColor: NSColor {
         switch self {
-        case .running: .blue
-        case .ready: .green
-        case .failed: .red
-        case .muted: Color(nsColor: .secondaryLabelColor)
-        case .merged: .purple
+        case .running: .systemBlue
+        case .ready: .systemGreen
+        case .failed: .systemRed
+        case .needsUser: .systemOrange
+        case .muted: .secondaryLabelColor
+        case .merged: .systemPurple
         }
+    }
+
+    /// The role colour for small text, so it stays readable: in a light appearance the system colour 35 % toward black,
+    /// in a dark one the system colour. It starts from the system colour of the appearance, so Increase Contrast works.
+    var textColor: Color {
+        let base = nsColor
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            var resolved = base
+            appearance.performAsCurrentDrawingAppearance { resolved = base.usingColorSpace(.sRGB) ?? base }
+            guard appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua else { return resolved }
+            return resolved.blended(withFraction: 0.35, of: .black) ?? resolved
+        })
     }
 }

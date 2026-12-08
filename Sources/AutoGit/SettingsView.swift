@@ -428,9 +428,14 @@ struct ListEditor: View {
                     .disabled(model.selection.isEmpty)
             }
             if let warning {
-                Label(warning, systemImage: warningIsRisk ? "exclamationmark.triangle.fill" : "info.circle")
-                    .foregroundStyle(warningIsRisk ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .font(.callout)
+                // A risk needs the user: an orange mark and orange text. A plain note stays secondary.
+                Label {
+                    Text(warning).foregroundStyle(warningIsRisk ? AnyShapeStyle(RowMark.Tone.needsUser.textColor) : AnyShapeStyle(.secondary))
+                } icon: {
+                    Image(systemName: warningIsRisk ? "exclamationmark.triangle" : "info.circle")
+                        .foregroundStyle(warningIsRisk ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                }
+                .font(.callout)
             }
             if let error = model.error { InvalidValueLine(text: error) }
         }
@@ -457,14 +462,18 @@ struct ListEditor: View {
     }
 }
 
-/// Why a value was not saved, under its field. Secondary text, no red: the value stays in the field to fix.
+/// Why a value was not saved, under its field. Red mark and red text: a value that is not saved is a failure (SET-5).
+/// The value stays in the field to fix.
 struct InvalidValueLine: View {
     let text: String
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle")
-            .foregroundStyle(.secondary)
-            .font(.callout)
+        Label {
+            Text(text).foregroundStyle(RowMark.Tone.failed.textColor)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
+        }
+        .font(.callout)
     }
 }
 

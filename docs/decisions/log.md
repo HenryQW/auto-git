@@ -179,3 +179,15 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - Each runs as its own pass with trigger `manual`, so every GitHub write of the app is in the record, the log and Activity. A manual pass is left out of the scheduler's last pass and the menu summary, so it does not delay the next pass. The record gets a new action kind `close` and schema version 4 with no table change, so an older build stops at the version check (JOB-7) and does not fail on the new rows.
   - Settings Undo (D24) clears when the Settings page closes, and a save reads config.json first: a change made on disk since the last load or save stays, the new value goes on top of it, and Undo clears, so an old snapshot never writes over the file.
   - The range picker of Merged uses Stocks labels (1M, 3M, 1Y), so it fits at the minimum width, and the minimum window is 28 pt taller (one sidebar row), so the sidebar does not scroll (WIN-1).
+
+## D26: Colour by who acts
+
+- Question (2026-12-08): where can the app use more colour (mockups A, B, C in `.context/mockups/colour.html`)? Henry picked A and asked that each colour improve something: "do not add colour for the sake of adding colours".
+- Choice: A, with cuts. Each colour names who acts next (DESIGN.md P4).
+  - Reason chips (LST-4): the reason tells the user if they must act (orange), wait for GitHub (blue), fix a failure (red), or do nothing (grey). One pure function maps the reason text to its tone, because Activity reads reasons from the record as text. "Needs approval" is grey, not orange as in the mockup: others must review, so the user waits. A grey chip has no fill, so a normal wait stays quiet.
+  - Count chips in Activity headers (ACT-1): an error (red) and a merge (purple) stand out in a long list of skip-only passes. The grouped skip-only section keeps its plain note: it has nothing to tell.
+  - The approval mark (LST-2) is green only when the review decision is APPROVED, so "2 approvals" that do not count yet look different from approvals that do.
+  - Settings (SET-4, SET-5): a value that is not saved is a failure, so its line is red (D24 kept it grey); a protected merge base is a risk that needs the user, so its warning is orange.
+  - Small coloured text uses the role colour 35 % toward black in the light appearance (the system colour in the dark one), from the system colour of the appearance, so it stays readable and Increase Contrast still works. Marks keep the plain system colours.
+  - Kept out, because they tell the user nothing: sidebar icon tints, section header icons and count colours, row or header washes and other surfaces, the menu bar menu, and the Merged page (it already uses the accent).
+  - Rejected: B (a colour for each repo: the colour names no role) and C (coloured surfaces: colour on rows and headers, not on states).

@@ -4,7 +4,7 @@ How Auto Git should feel, and the ideas behind each screen. Specific rules (size
 
 ## Character
 
-A quiet switch. The menu bar icon says if Auto Git is started; the menu says when the next pass runs and what the last one did. It speaks with an alert only when a command fails. The Auto Git window holds every list and setting behind one sidebar, as Mail or Reminders do. Its lists (My PRs, Dry Run, Activity) are one dense, Linear-style list view: a state mark, a title, a grey reason, a time; colour only on the mark.
+A quiet switch. The menu bar icon says if Auto Git is started; the menu says when the next pass runs and what the last one did. It speaks with an alert only when a command fails. The Auto Git window holds every list and setting behind one sidebar, as Mail or Reminders do. Its lists (My PRs, Dry Run, Activity) are one dense, Linear-style list view: a state mark, a title, the reason as a chip, a time; colour only where it names who acts.
 
 ## Principles
 
@@ -12,7 +12,9 @@ A quiet switch. The menu bar icon says if Auto Git is started; the menu says whe
 2. **Minimal.** Every element earns its place. Hierarchy comes from layout and grouping, not from decoration: no custom backgrounds, borders, gradients or shadows for emphasis. A crowded toolbar is a signal to remove or demote actions.
 3. **Not flashy.** Normal is quiet: no colour and no motion. Motion explains a change and never decorates. Reduce Motion turns it off.
 4. **Colour is information.** The Rounds roles (D15), never mixed:
-   - State, on a small mark or a short label only: orange needs the user, blue runs, green is ready or done, red is a failure, grey has nothing to do. Merged is GitHub purple, on the mark only.
+   - State, on a small mark or a short label only: orange needs the user, blue runs, green is ready or done, red is a failure, grey has nothing to do or waits on others. Merged is GitHub purple.
+   - Colour may sit on state marks, reason chips, count chips and the approval mark, never on surfaces (rows, headers, sidebar) or for decoration. Each colour must name a role; when it tells the user nothing, it stays grey. Grey is quiet: no fill.
+   - Small coloured text uses the role colour made darker in the light appearance, so it stays readable; marks use the plain system colour.
    - Interaction: the system accent marks the selection; hover is a grey fill (primary at 8 %). The two never look alike.
    - Actions (menu items, buttons) have no colour.
    Colour is never the only cue; a shape or text goes with it.

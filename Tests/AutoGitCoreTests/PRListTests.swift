@@ -24,9 +24,13 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     #expect(sections.map(\.count) == [1, 2, 1])
     let waiting = sections[1].rows
     #expect(waiting.map(\.mark) == [.ciRunning, .ciPassing])
-    #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev · CI running", "o/r #3 · into dev · Changes requested"])
+    #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev", "o/r #3 · into dev"])
+    #expect(waiting.map(\.reason) == [Chip("CI running", tone: .running), Chip("Changes requested", tone: .needsUser)])
+    // The approvals mark is green only when the review decision is APPROVED.
+    #expect(waiting.map(\.approved) == [true, false])
     // Ready and draft rows have no reason; a draft is grey and has no approvals mark.
-    #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev")
+    #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev" && sections[0].rows[0].reason == nil)
+    #expect(sections[2].rows[0].reason == nil)
     #expect(sections[2].rows[0].dimmed && sections[2].rows[0].approvals == nil && sections[2].rows[0].mark == .ciNone)
     // No Linear workspace: no keys (PRS-4).
     #expect(sections[0].rows[0].issues.isEmpty)
@@ -54,7 +58,8 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     #expect(sections.map(\.noteTarget) == [nil, "auto-approve", nil])
     #expect(sections[0].rows[0].mark == .wouldMerge && sections[0].rows[0].subtitle == "o/r #1 · into dev · squash, delete branch")
     #expect(sections[1].rows[0].mark == .wouldApproveOff && sections[1].rows[0].subtitle == "acme/web #5 · bob · no checks")
-    #expect(sections[2].folded && sections[2].rows[0].subtitle == "o/r #2 · Needs approval")
+    #expect(sections[2].folded && sections[2].rows[0].subtitle == "o/r #2")
+    #expect(sections[2].rows[0].reason == Chip("Needs approval", tone: .muted))
 
     let failed = PRList.dryRun([], config: c, error: "gh: HTTP 502", at: t0)
     #expect(failed.map(\.title) == ["Errors"])
@@ -75,9 +80,11 @@ private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord
     let actions = [record(.merge(pr(1), arguments: [])), record(skip), record(.merge(pr(2), arguments: []), error: "status 1: HTTP 405")]
     let s = PRList.activity(summary(1, counts: [.merged: 1, .skip: 1, .error: 1]), actions: actions, when: "Today 10:00")
     #expect(s.title == "Today 10:00 · Schedule" && s.note == "1 merged, 1 skipped, 1 error" && !s.folded)
+    #expect(s.badges == [Chip("1 merged", tone: .merged), Chip("1 skipped", tone: .muted), Chip("1 error", tone: .failed)])
     #expect(s.rows.map(\.mark) == [.merged, .error])
     #expect(s.rows.map(\.subtitle) == ["o/r #1", "o/r #2 · status 1: HTTP 405"])
-    #expect(s.foldedRows.map(\.subtitle) == ["acme/web #9 · bob · Draft"] && s.foldLabel == "1 skipped")
+    #expect(s.foldedRows.map(\.subtitle) == ["acme/web #9 · bob"] && s.foldLabel == "1 skipped")
+    #expect(s.foldedRows.map(\.reason) == [Chip("Draft", tone: .muted)] && s.rows.allSatisfy { $0.reason == nil })
     #expect(s.rows[0].url == URL(string: "https://github.com/o/r/pull/1"))
 
     // Only skips: the section is folded.
@@ -125,12 +132,40 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
     #expect(sections.map(\.id) == ["pass 7", "passes 4", "pass 3", "pass 2", "pass 1"])
     let group = sections[1]
     #expect(group.title == "w4 to t6" && group.note == "3 passes, nothing to do" && group.folded && group.foldedRows.isEmpty)
+    // The grouped section keeps its plain grey note.
+    #expect(group.badges.isEmpty)
     #expect(group.rows.map(\.title) == ["t6 · Schedule", "t5 · Schedule", "t4 · Schedule"])
     #expect(group.rows.map(\.subtitle) == ["2 skipped", "1 skipped", "Nothing to do"])
     #expect(group.rows.allSatisfy { $0.mark == .skipped && $0.url == nil && $0.time == nil })
     // A lone skip-only pass and a running pass stay normal sections.
     #expect(sections[3].title == "w2 · Schedule" && sections[3].foldedRows.count == 1)
-    #expect(sections[4].note == "Running")
+    #expect(sections[4].note == "Running" && sections[4].badges.isEmpty)
+}
+
+@Test func reasonToneNamesWhoActs() {
+    let cases: [(String, RowMark.Tone)] = [
+        ("CI failing", .failed), ("merge conflicts", .failed), ("a check is not green", .failed),
+        ("changes requested", .needsUser), ("Behind base", .needsUser), ("1 unresolved review thread", .needsUser),
+        ("3 unresolved review threads", .needsUser), ("label ready-to-merge missing", .needsUser),
+        ("unknown merge method FAST", .needsUser),
+        ("CI running", .running), ("Merge state not known yet", .running),
+        ("already approved", .ready),
+        ("needs approval", .muted), ("draft", .muted), ("base main not in merge bases", .muted), ("base dev excluded", .muted),
+        ("no checks", .muted), ("blocked by branch protection", .muted), ("merge state HAS_HOOKS", .muted),
+        ("CI not green yet", .muted), ("many unresolved review threads", .muted), ("", .muted),
+    ]
+    for (reason, tone) in cases { #expect(RowMark.Tone(reason: reason) == tone, "\(reason)") }
+}
+
+@Test func passCountChipsKeepTheOrderOfTheCountsText() {
+    let s = summary(1, counts: [.error: 2, .skip: 3, .closed: 1, .wouldMerge: 1, .merged: 1, .wouldApprove: 1, .approved: 2])
+    #expect(s.countChips == [
+        Chip("2 approved", tone: .ready), Chip("1 would approve", tone: .ready), Chip("1 merged", tone: .merged),
+        Chip("1 would merge", tone: .ready), Chip("1 closed", tone: .muted), Chip("3 skipped", tone: .muted),
+        Chip("2 errors", tone: .failed),
+    ])
+    #expect(s.countsText == s.countChips.map(\.text).joined(separator: ", "))
+    #expect(summary(2).countChips.isEmpty)
 }
 
 @Test func searchKeepsMatchingRowsAndCountsThem() {
@@ -138,5 +173,7 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
     let found = PRSection.search(sections, "pr 3")
     #expect(found.map(\.title) == ["Waiting"] && found[0].count == 1 && found[0].rows[0].title == "PR 3 ABC-3")
     #expect(PRSection.search(sections, "  ") == sections)
+    // The reason chip is not in the subtitle, and search still finds it.
+    #expect(PRSection.search(sections, "ci failing").first?.rows.count == 2)
     #expect(PRSection.search(sections, "nothing").isEmpty)
 }

@@ -14,7 +14,7 @@ final class Updater {
     /// Sparkle keeps a weak reference to its delegate.
     @ObservationIgnored private let feed: Feed
 
-    /// False in a dev build and in demo mode: Check for Updates is off and no check runs.
+    /// False in a dev build, in demo mode and with no `SUPublicEDKey`: Check for Updates is off and no check runs.
     let canUpdate: Bool
 
     /// Check for updates automatically; Sparkle keeps it in the user defaults.
@@ -35,7 +35,10 @@ final class Updater {
 
     private init() {
         let channel = UserDefaults.standard.string(forKey: "updateChannel").flatMap(Channel.init) ?? .stable
+        // With no SUPublicEDKey (a build before Scripts/release-secrets.sh ran), Sparkle would show "the updater failed
+        // to start" at each launch.
         let canUpdate = Bundle.main.bundleIdentifier == "com.henryqw.auto-git" && !Demo.isOn
+            && Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
         let current: Channel = canUpdate ? channel : .stable
         self.canUpdate = canUpdate
         self.channel = current

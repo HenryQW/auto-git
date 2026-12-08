@@ -4,7 +4,7 @@ import AutoGitCore
 /// Demo mode, for screenshots and UI checks with no user and no real data. `--demo` shows fixed placeholder data (owner
 /// acme; alice is the user, bob and carol are teammates), runs no `gh`, writes nothing to GitHub, and reads or saves no
 /// real data or settings: the record is a new placeholder file in the temp folder, and config.json is not read.
-/// `--demo-scene <my-prs|dry-run|activity|general|auto-approve|auto-merge|linear>` opens the Auto Git window on that page
+/// `--demo-scene <my-prs|dry-run|activity|merged|general|auto-approve|auto-merge|linear>` opens the Auto Git window on that page
 /// after launch; it stays open.
 /// `--demo-appearance light|dark` sets the appearance (`-AppleInterfaceStyle Light` does not override a dark system).
 enum Demo {
@@ -82,6 +82,35 @@ enum Demo {
         try pass(13, .schedule, skips)
         try pass(3, .schedule, [.merge(merged, arguments: []), .approve(snap.approveCandidates[0]), .approve(snap.approveCandidates[1])]
                  + skips)
+        try seedMerged(s, now: now)
+    }
+
+    /// 142 merges in the last 90 days over 10 repos, for Merged. The record covers 400 days and was fetched now, so the
+    /// page fetches nothing.
+    private static func seedMerged(_ s: ActionStore, now: Date) throws {
+        let repos = [("acme/api", 48), ("acme/web", 30), ("acme/infra", 19), ("acme/billing", 15), ("acme/mobile", 12),
+                     ("acme/docs", 5), ("acme/search", 4), ("acme/auth", 4), ("acme/data", 3), ("acme/design", 2)]
+        let titles = ["Add retry to webhook sender", "Fix date picker in Safari", "Bump Terraform provider to 5.1",
+                      "Cache feature flags per request", "Move billing jobs to the new queue", "Remove the old checkout flow",
+                      "Add rate limits to the export API", "Update the README badges"]
+        // A fixed sequence, so each launch shows the same data.
+        var state: UInt64 = 42
+        func next(_ n: Int) -> Int {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int((state >> 33) % UInt64(n))
+        }
+        var prs: [MergedPR] = []
+        for (repo, count) in repos {
+            for i in 0..<count {
+                let number = 100 + i * 3 + next(3)
+                let mergedAt = now.addingTimeInterval(-Double(next(90 * 24)) * 3600 - 600)
+                let open = Double(1 + next(96)) * 3600
+                prs.append(MergedPR(repo: repo, number: number, title: titles[next(titles.count)],
+                                    url: URL(string: "https://github.com/\(repo)/pull/\(number)")!,
+                                    createdAt: mergedAt.addingTimeInterval(-open), mergedAt: mergedAt))
+            }
+        }
+        try s.saveMerged(prs, covering: DateInterval(start: now.addingTimeInterval(-400 * 86_400), end: now), at: now)
     }
 
     /// After launch: opens the scene's page through the same menu command as the user (View menu, or Settings…, which

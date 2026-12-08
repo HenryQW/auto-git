@@ -81,6 +81,7 @@ final class AppModel {
     let dryRun: DryRunModel
     let prs: PRsModel
     let activity: ActivityModel
+    let merged: MergedModel
     let settings = SettingsModel()
     let window = WindowModel()
 
@@ -89,6 +90,7 @@ final class AppModel {
         activity = ActivityModel(store: store)
         dryRun = DryRunModel(store: store, activity: activity)
         prs = PRsModel(store: store)
+        merged = MergedModel(store: store)
         do {
             lastPass = try store.get().lastLivePassStart()
         } catch {

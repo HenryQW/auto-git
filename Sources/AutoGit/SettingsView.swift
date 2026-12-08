@@ -214,7 +214,7 @@ struct SettingsView: View {
             case .autoApprove: approve
             case .autoMerge: merge
             case .linear: linear
-            case .myPRs, .dryRun, .activity: EmptyView()
+            case .myPRs, .dryRun, .activity, .merged: EmptyView()
             }
         }
         .formStyle(.grouped)
@@ -231,7 +231,7 @@ struct SettingsView: View {
         case .autoApprove: "Approves your teammates' PRs that pass the rules."
         case .autoMerge: "Merges your own PRs when every condition holds."
         case .linear: "Links the Linear keys in My PRs to their issues."
-        case .myPRs, .dryRun, .activity: ""
+        case .myPRs, .dryRun, .activity, .merged: ""
         }
     }
 

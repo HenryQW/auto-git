@@ -117,7 +117,7 @@ public struct ActionStoreError: Error, LocalizedError {
     }
 }
 
-/// The app's data store (ADR 0002): passes, their actions, the user's PRs and their changes. One connection;
+/// The app's data store (ADR 0002): passes, their actions, the user's PRs, their changes and merges. One connection;
 /// use it from one task or actor at a time. The app is the only writer; other readers open the file read-only.
 public final class ActionStore {
     /// Migration n sets `user_version` n. Version 1 is the `actions` table of the first release; a file at
@@ -161,6 +161,15 @@ public final class ActionStore {
             id INTEGER PRIMARY KEY, repo TEXT NOT NULL, number INTEGER NOT NULL, at INTEGER NOT NULL,
             field TEXT NOT NULL, old TEXT, new TEXT, handled_at INTEGER);
         CREATE INDEX pr_events_pr ON pr_events(repo, number, at);
+        """,
+        // Version 3: the user's merged PRs from GitHub search, and the time span that they cover (MGD-2).
+        """
+        CREATE TABLE merged_prs(
+            repo TEXT NOT NULL, number INTEGER NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
+            created_at INTEGER NOT NULL, merged_at INTEGER NOT NULL, PRIMARY KEY(repo, number));
+        CREATE INDEX merged_prs_at ON merged_prs(merged_at);
+        CREATE TABLE merged_sync(
+            id INTEGER PRIMARY KEY CHECK(id = 1), since INTEGER NOT NULL, until INTEGER NOT NULL, fetched_at INTEGER NOT NULL);
         """,
     ]
 
@@ -406,6 +415,51 @@ public final class ActionStore {
         try Statement(db, "SELECT max(last_seen) FROM pull_requests").first { $0.date(0) } ?? nil
     }
 
+    // MARK: Merged PRs
+
+    /// Stores the merges of one fetch and the span that it asked. The stored span grows to include it: a fetch asks only
+    /// spans next to the stored one (MGD-3), so the span stays whole. Saving a PR again updates it.
+    public func saveMerged(_ prs: [MergedPR], covering span: DateInterval, at: Date) throws {
+        try transaction {
+            for pr in prs {
+                try run("""
+                    INSERT INTO merged_prs(repo, number, title, url, created_at, merged_at) VALUES(?,?,?,?,?,?)
+                    ON CONFLICT(repo, number) DO UPDATE SET title = excluded.title, url = excluded.url,
+                        created_at = excluded.created_at, merged_at = excluded.merged_at
+                    """, [pr.repo, pr.number, pr.title, pr.url.absoluteString, pr.createdAt, pr.mergedAt])
+            }
+            try run("""
+                INSERT INTO merged_sync(id, since, until, fetched_at) VALUES(1,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET since = min(since, excluded.since), until = max(until, excluded.until),
+                    fetched_at = excluded.fetched_at
+                """, [span.start, span.end, at])
+        }
+    }
+
+    /// The stored merges from `from` to `to`, oldest first.
+    public func mergedPRs(from: Date, to: Date) throws -> [MergedPR] {
+        let s = try Statement(db, """
+            SELECT repo, number, title, url, created_at, merged_at FROM merged_prs
+            WHERE merged_at >= ? AND merged_at <= ? ORDER BY merged_at, repo, number
+            """, [from, to])
+        var out: [MergedPR] = []
+        while try s.step() {
+            guard let url = s.text(3).flatMap(URL.init(string:)) else {
+                throw ActionStoreError(message: "bad PR URL \(s.text(3) ?? "null")")
+            }
+            out.append(MergedPR(repo: s.text(0) ?? "", number: Int(s.int64(1) ?? 0), title: s.text(2) ?? "", url: url,
+                                createdAt: s.date(4) ?? .distantPast, mergedAt: s.date(5) ?? .distantPast))
+        }
+        return out
+    }
+
+    /// The span that the stored merges cover; nil before the first fetch.
+    public func mergedSpan() throws -> MergedSpan? {
+        try Statement(db, "SELECT since, until, fetched_at FROM merged_sync WHERE id = 1").first { s in
+            MergedSpan(since: s.date(0) ?? .distantPast, until: s.date(1) ?? .distantPast, fetchedAt: s.date(2) ?? .distantPast)
+        }
+    }
+
     private struct PRKey: Hashable {
         let repo: String
         let number: Int
@@ -427,12 +481,15 @@ public final class ActionStore {
 
     // MARK: Retention
 
-    /// At app launch: deletes dry-run passes older than 7 days and skips older than 30 days. Approvals, merges,
-    /// errors and PR changes stay.
+    /// At app launch: deletes dry-run passes older than 7 days, skips older than 30 days and merged PRs older than
+    /// 400 days (the stored span then starts at that day). Approvals, merges, errors and PR changes stay.
     public func prune(now: Date) throws {
         try transaction {
             try run("DELETE FROM passes WHERE dry_run = 1 AND started_at < ?", [now.addingTimeInterval(-7 * 86_400)])
             try run("DELETE FROM actions WHERE kind = 'skip' AND at < ?", [now.addingTimeInterval(-30 * 86_400)])
+            let mergedCutoff = now.addingTimeInterval(-400 * 86_400)
+            try run("DELETE FROM merged_prs WHERE merged_at < ?", [mergedCutoff])
+            try run("UPDATE merged_sync SET since = max(since, ?)", [mergedCutoff])
         }
         try Self.exec(db, "PRAGMA incremental_vacuum")
     }

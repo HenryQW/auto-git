@@ -98,6 +98,48 @@ enum GitHub {
         return f
     }
 
+    struct MergedFetch {
+        /// The gh problem that stopped the fetch; nil when gh worked.
+        var state: GitHubState?
+        /// Every merge in the windows; nil when the fetch failed.
+        var prs: [MergedPR]?
+        var error: String?
+    }
+
+    /// A gh call that failed, with the state that the page shows (GH-2).
+    private struct Problem: Error {
+        let state: GitHubState
+    }
+
+    /// The user's merges in each window (MGD-3): one search call a page of 100, in halves for a window with more than
+    /// 1000 hits. `gh auth status` runs only when a call fails.
+    static func fetchMerged(_ windows: [DateInterval]) async -> MergedFetch {
+        // Demo mode runs no gh: its record holds the merges.
+        if Demo.isOn { return MergedFetch(prs: []) }
+        let env = environment
+        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
+            return MergedFetch(state: .notInstalled)
+        }
+        do {
+            var all: [MergedPR] = []
+            for window in windows {
+                all += try await MergedSearch.fetch(window) { search, after in
+                    let args = ["api", "graphql", "-f", "query=\(MergedSearch.query)", "-f", "q=\(search)"]
+                        + (after.map { ["-f", "after=\($0)"] } ?? [])
+                    let r = try await Shell.run(gh, args, env: env)
+                    let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
+                    if let problem = GitHubState.problem(ghPath: gh, query: r, authStatus: auth) { throw Problem(state: problem) }
+                    return Data(r.out.utf8)
+                }
+            }
+            return MergedFetch(prs: all)
+        } catch let p as Problem {
+            return MergedFetch(state: p.state)
+        } catch {
+            return MergedFetch(error: error.localizedDescription)
+        }
+    }
+
     /// Rerun Failed Jobs (PRS-6): one `gh run list`, then one `gh run rerun --failed` for each failed run. Returns the
     /// error text, or nil.
     static func rerunFailedJobs(_ pr: PullRequest) async -> String? {

@@ -5,12 +5,12 @@ import SwiftUI
 
 /// A page of the Auto Git window's sidebar. The raw value is the `--demo-scene` name.
 enum Page: String, CaseIterable, Identifiable {
-    case myPRs = "my-prs", dryRun = "dry-run", activity
+    case myPRs = "my-prs", dryRun = "dry-run", activity, merged
     case general, autoApprove = "auto-approve", autoMerge = "auto-merge", linear
 
     var id: Self { self }
-    /// The list pages, in sidebar order; the View menu opens them with Command-1 to Command-3.
-    static let lists: [Page] = [.myPRs, .dryRun, .activity]
+    /// The list pages, in sidebar order; the View menu opens them with Command-1 to Command-4.
+    static let lists: [Page] = [.myPRs, .dryRun, .activity, .merged]
     /// The Settings pages, in sidebar order; Settings… (Command-comma) opens General.
     static let settings: [Page] = [.general, .autoApprove, .autoMerge, .linear]
 
@@ -21,6 +21,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .myPRs: "My PRs"
         case .dryRun: "Dry Run"
         case .activity: "Activity"
+        case .merged: "Merged"
         case .general: "General"
         case .autoApprove: "Auto Approve"
         case .autoMerge: "Auto Merge"
@@ -33,6 +34,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .myPRs: "arrow.triangle.pull"
         case .dryRun: "eye"
         case .activity: "clock"
+        case .merged: "chart.bar"
         case .general: "gearshape"
         case .autoApprove: "checkmark.circle"
         case .autoMerge: "arrow.triangle.merge"
@@ -46,6 +48,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .myPRs: "1"
         case .dryRun: "2"
         case .activity: "3"
+        case .merged: "4"
         case .general: ","
         case .autoApprove, .autoMerge, .linear: nil
         }
@@ -96,6 +99,7 @@ struct MainView: View {
             case .myPRs: MyPRsPage(model: model.prs, list: window.myPRs)
             case .dryRun: DryRunPage(model: model.dryRun, list: window.dryRun) { if let page = Page(rawValue: $0) { window.page = page } }
             case .activity: ActivityPage(model: model.activity, list: window.activity)
+            case .merged: MergedPage(model: model.merged)
             // One branch for every Settings page, so a change of page keeps the view and its save bar.
             case .general, .autoApprove, .autoMerge, .linear: SettingsView(model: model.settings, page: page)
             }

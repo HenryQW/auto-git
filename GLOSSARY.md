@@ -19,11 +19,11 @@ _Avoid_: running, loaded
 A pass with no writes; functions that are off run too. The Dry Run page says so in the section header ("Auto approve is off"); `AutoGit --dry-run` marks their lines "[function off]".
 
 **Record**:
-The SQLite file of passes, their actions, the user's PRs and the PR events (ADR 0002). The app is its only writer.
+The SQLite file of passes, their actions, the user's PRs, the PR events and the merged PRs (ADR 0002). The app is its only writer.
 _Avoid_: database, cache, history
 
 **Auto Git window**:
-The one window of the app: a sidebar with My PRs, Dry Run, Activity and Settings (D15).
+The one window of the app: a sidebar with My PRs, Dry Run, Activity, Merged and Settings (D15).
 _Avoid_: main window, Settings window
 
 **Activity**:
@@ -37,6 +37,9 @@ Every merge condition holds: not a draft, base in the merge bases, CI green, rev
 
 **My PRs**:
 The user's own open PRs, from `gh` (author `@me`).
+
+**Merged**:
+The page that shows how many PRs the user merged, per week and per repo, in a range (D22). Its merges come from GitHub search, not only from the merge function.
 
 **PR event**:
 One change of a stored PR: state, CI, approvals, merge state, draft or head commit.

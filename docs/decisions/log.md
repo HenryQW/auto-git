@@ -139,6 +139,25 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - Row marks keep their caption size; only a symbol wider than 12 pt shrinks to fit (D20 made every mark 12 pt, which made the checkmarks heavier).
   - The search field that folds into a button at the 600 pt minimum width stays: it folds on Dry Run too, with only one toolbar button, so it is the system toolbar's width rule, not a control that takes its room.
 
+## D22: Merged page
+
+- Question (2026-12-08): how does the app show how many PRs the user merged, per repo (mockups A, B, C in `.context/mockups/merged.html`)?
+- Choice: A (Henry picked it). A sidebar page "Merged" after Activity (Command-4): the numbers, merged per week and merged per repo, all bars in the accent colour (DESIGN.md P4). A click on a repo filters the numbers and the week chart; Return or a double-click opens the repo's merged PRs on GitHub.
+  - Source: GitHub search (`is:pr is:merged author:@me`), not the record's merge rows: it also counts merges done by hand or before Auto Git. The merges stay in the record (schema version 3, MGD-2), so a fetch asks only the spans that the record lacks, and opening the page fetches at most once an hour (D19 spirit). Search lists at most 1000 hits, and the user merges about 2000 PRs a year, so a bigger window is asked in halves.
+  - The selected repo is the repo filter: the arrow keys move it, Escape clears it, Return opens it. The selected row has a semibold name and the only accent bar, as in the mockup, not the accent row fill of the lists.
+  - The numbers and the bars count only merges inside the range (the last N days); the first week bar can be a part of a week.
+  - Rejected: B (week bars stacked by repo with five series colours that carry no state, against P4); C (a Merged section in My PRs: no week chart, and open and merged PRs share one list and one count).
+
+## D23: Fewer clicks on the lists
+
+- Question (2026-12-08): how to make the list pages take fewer clicks and say more clearly what blocks a PR? Henry picked items 1 to 5 of a proposal. 50 of his last 63 live passes were skip-only, so Activity was mostly folded sections with no news.
+- Choice:
+  - Activity: two or more finished passes in a row that only skipped share one folded section, "<first> to <last>", "N passes, nothing to do", with one row a pass. A pass with no action at all counts as skip-only (its row says "Nothing to do"). A single such pass keeps its own section, and a running pass never joins a group. The oldest pass of the group names the section, so a new pass keeps the user's fold. In the Dry Runs scope a row has no trigger, as its header has none (D20). The grouping is a pure function in `PRList` with tests.
+  - My PRs: Rerun Failed Jobs (PRS-6) and the new Update Branch (PRS-7) are also icon buttons at the end of the row's text while the pointer is on the row or the row is selected. `RowCommand` has an optional symbol and an optional shortcut; Rerun Failed Jobs has Command-Shift-R on the selected row, as a hidden key-equivalent button (as Command-F is) and in the row menu. The text gives the buttons room, in place of an overlay with a background over the title, so the time keeps its column and no custom fill hides text.
+  - Update Branch runs `gh pr update-branch` with the gh default, a merge commit. Rejected: `--rebase` (it rewrites the user's branch and needs a force-push of any local copy).
+  - CI reasons: `MergeBlock.ciNotGreen` splits into `ciFailing` ("CI failing"), `ciRunning` ("CI running") and `noChecks` ("no checks"), by the rollup state. The approve function's skip reason and the Dry Run approve rows use the same words. "CI not green yet" said neither what to do nor whether to wait. Old records keep their old text.
+  - Dry Run: the note of a function that is off ("Auto approve is off") is a link that opens that Settings page. `PRSection.noteTarget` is a plain page id ("auto-approve"), so `AutoGitCore` has no UI types; the page maps it to its sidebar page. The link sits beside the fold button, not in it (no button in a button), and keeps the D20 layout.
+
 ## D24: Settings save at once
 
 - Question (2026-12-08): how to make the Settings pages clearer and use fewer clicks? Henry picked items 7 to 9.
@@ -149,12 +168,3 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - The interval field no longer moves a value into 1 to 1440: a value out of the range is an error, as for the other fields.
   - The add and remove errors of a list use the same secondary line as the text fields, not red.
   - Rejected: disable the rows that have no effect (blocks preparing the rules); keep Save (one more click for each edit).
-## D23: Fewer clicks on the lists
-
-- Question (2026-12-08): how to make the list pages take fewer clicks and say more clearly what blocks a PR? Henry picked items 1 to 5 of a proposal. 50 of his last 63 live passes were skip-only, so Activity was mostly folded sections with no news.
-- Choice:
-  - Activity: two or more finished passes in a row that only skipped share one folded section, "<first> to <last>", "N passes, nothing to do", with one row a pass. A pass with no action at all counts as skip-only (its row says "Nothing to do"). A single such pass keeps its own section, and a running pass never joins a group. The oldest pass of the group names the section, so a new pass keeps the user's fold. In the Dry Runs scope a row has no trigger, as its header has none (D20). The grouping is a pure function in `PRList` with tests.
-  - My PRs: Rerun Failed Jobs (PRS-6) and the new Update Branch (PRS-7) are also icon buttons at the end of the row's text while the pointer is on the row or the row is selected. `RowCommand` has an optional symbol and an optional shortcut; Rerun Failed Jobs has Command-Shift-R on the selected row, as a hidden key-equivalent button (as Command-F is) and in the row menu. The text gives the buttons room, in place of an overlay with a background over the title, so the time keeps its column and no custom fill hides text.
-  - Update Branch runs `gh pr update-branch` with the gh default, a merge commit. Rejected: `--rebase` (it rewrites the user's branch and needs a force-push of any local copy).
-  - CI reasons: `MergeBlock.ciNotGreen` splits into `ciFailing` ("CI failing"), `ciRunning` ("CI running") and `noChecks` ("no checks"), by the rollup state. The approve function's skip reason and the Dry Run approve rows use the same words. "CI not green yet" said neither what to do nor whether to wait. Old records keep their old text.
-  - Dry Run: the note of a function that is off ("Auto approve is off") is a link that opens that Settings page. `PRSection.noteTarget` is a plain page id ("auto-approve"), so `AutoGitCore` has no UI types; the page maps it to its sidebar page. The link sits beside the fold button, not in it (no button in a button), and keeps the D20 layout.

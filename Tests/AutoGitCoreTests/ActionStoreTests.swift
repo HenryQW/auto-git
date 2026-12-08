@@ -107,22 +107,22 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
 
     #expect(try sql(path, "SELECT started_at, typeof(started_at) FROM passes WHERE id = 1") == ["1796637600|integer"])
     #expect(try sql(path, "SELECT DISTINCT typeof(at) FROM actions") == ["integer"])
-    #expect(try sql(path, "PRAGMA user_version") == ["2"])
+    #expect(try sql(path, "PRAGMA user_version") == ["3"])
     #expect(try sql(path, "PRAGMA auto_vacuum") == ["2"])
-    // A second open finds version 2 and runs no migration.
+    // A second open finds version 3 and runs no migration.
     #expect(try ActionStore(path: path).passes(limit: 10).count == 5)
 }
 
 @Test func fileFromANewerAppDoesNotOpen() throws {
     let path = try tempDB()
     defer { try? FileManager.default.removeItem(at: path.deletingLastPathComponent()) }
-    try sql(path, "CREATE TABLE future(x); PRAGMA user_version = 3")
+    try sql(path, "CREATE TABLE future(x); PRAGMA user_version = 4")
 
     let error = try #require(throws: ActionStoreError.self) { try ActionStore(path: path) }
-    #expect(error.message.contains("schema version 3"))
-    #expect(error.message.contains("up to version 2"))
+    #expect(error.message.contains("schema version 4"))
+    #expect(error.message.contains("up to version 3"))
     // The file stays as it was: not migrated, not moved aside.
-    #expect(try sql(path, "PRAGMA user_version") == ["3"])
+    #expect(try sql(path, "PRAGMA user_version") == ["4"])
     #expect(try FileManager.default.contentsOfDirectory(atPath: path.deletingLastPathComponent().path).sorted()
             == ["auto-git.sqlite"])
 }
@@ -142,8 +142,8 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
     #expect(FileManager.default.fileExists(atPath: moved.path + "-wal"))
     #expect(FileManager.default.fileExists(atPath: moved.path + "-shm"))
     _ = try store.beginPass(source: .app, trigger: .schedule, dryRun: false, at: t0)
-    // The new file: version 2, WAL, and incremental auto-vacuum from before its first table.
-    #expect(try sql(path, "PRAGMA user_version") == ["2"])
+    // The new file: version 3, WAL, and incremental auto-vacuum from before its first table.
+    #expect(try sql(path, "PRAGMA user_version") == ["3"])
     #expect(try sql(path, "PRAGMA journal_mode") == ["wal"])
     #expect(try sql(path, "PRAGMA auto_vacuum") == ["2"])
 }
@@ -259,4 +259,60 @@ private func mine(_ repo: String, _ number: Int, updated: Date, rollup: String? 
     #expect(try store.actions(passID: newLive).map(\.kind) == [.skip])
     // The old dry run's action went with its pass.
     #expect(try sql(path, "SELECT count(*) FROM actions") == ["3"])
+}
+
+private func merged(_ repo: String, _ number: Int, daysAgo: Double, title: String = "Add a thing") -> MergedPR {
+    let at = t0.addingTimeInterval(-daysAgo * day)
+    return MergedPR(repo: repo, number: number, title: title, url: URL(string: "https://github.com/\(repo)/pull/\(number)")!,
+                    createdAt: at.addingTimeInterval(-3600), mergedAt: at)
+}
+
+@Test func migrationFromVersion2KeepsRowsAndAddsMergedTables() throws {
+    let path = try tempDB()
+    defer { try? FileManager.default.removeItem(at: path.deletingLastPathComponent()) }
+    // A version 2 file, as the app before the Merged page left it, with one pass.
+    try sql(path, ActionStore.migrations[0] + ";\n" + ActionStore.migrations[1] + """
+
+        INSERT INTO passes(started_at, source, trigger, dry_run) VALUES(1796637600, 'app', 'schedule', 0);
+        PRAGMA user_version = 2;
+        """)
+
+    let store = try ActionStore(path: path)
+    #expect(try sql(path, "PRAGMA user_version") == ["3"])
+    #expect(try store.passes(limit: 10).map(\.started) == [t0])
+    #expect(try store.mergedSpan() == nil)
+    #expect(try store.mergedPRs(from: .distantPast, to: .distantFuture).isEmpty)
+}
+
+@Test func saveMergedIsIdempotentAndGrowsTheSpan() throws {
+    let path = try tempDB()
+    defer { try? FileManager.default.removeItem(at: path.deletingLastPathComponent()) }
+    let store = try ActionStore(path: path)
+    let a = merged("acme/api", 1, daysAgo: 10), b = merged("acme/web", 2, daysAgo: 2)
+
+    try store.saveMerged([a, b], covering: DateInterval(start: t0.addingTimeInterval(-30 * day), end: t0), at: t0)
+    // The same fetch again, with a renamed PR: one row each, the new title.
+    var a2 = a
+    a2.title = "Add a better thing"
+    try store.saveMerged([b, a2], covering: DateInterval(start: t0.addingTimeInterval(-30 * day), end: t0), at: t0)
+    #expect(try store.mergedPRs(from: .distantPast, to: .distantFuture) == [a2, b])
+    #expect(try sql(path, "SELECT count(*) FROM merged_prs") == ["2"])
+
+    // An older span, then a recent one: the stored span grows on both sides and reads by range.
+    let old = merged("acme/api", 3, daysAgo: 60)
+    try store.saveMerged([old], covering: DateInterval(start: t0.addingTimeInterval(-90 * day), end: t0.addingTimeInterval(-30 * day)),
+                         at: t0.addingTimeInterval(60))
+    #expect(try store.mergedSpan() == MergedSpan(since: t0.addingTimeInterval(-90 * day), until: t0, fetchedAt: t0.addingTimeInterval(60)))
+    try store.saveMerged([], covering: DateInterval(start: t0.addingTimeInterval(-day), end: t0.addingTimeInterval(3600)),
+                         at: t0.addingTimeInterval(3600))
+    #expect(try store.mergedSpan()?.since == t0.addingTimeInterval(-90 * day))
+    #expect(try store.mergedSpan()?.until == t0.addingTimeInterval(3600))
+    #expect(try store.mergedPRs(from: t0.addingTimeInterval(-30 * day), to: t0) == [a2, b])
+
+    // The launch prune drops merges older than 400 days, and the span starts at that day.
+    try store.saveMerged([merged("acme/api", 4, daysAgo: 401)],
+                         covering: DateInterval(start: t0.addingTimeInterval(-402 * day), end: t0.addingTimeInterval(-90 * day)), at: t0)
+    try store.prune(now: t0)
+    #expect(try store.mergedPRs(from: .distantPast, to: .distantFuture).map(\.number) == [3, 1, 2])
+    #expect(try store.mergedSpan()?.since == t0.addingTimeInterval(-400 * day))
 }

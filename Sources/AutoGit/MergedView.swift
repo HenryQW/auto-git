@@ -1,0 +1,316 @@
+import AppKit
+import AutoGitCore
+import Charts
+import Observation
+import SwiftUI
+
+/// Merged: how many PRs the user merged, per week and per repo (MGD-1). The merges come from GitHub search and stay in
+/// the record; a fetch asks only the spans that the record lacks (MGD-3).
+@MainActor @Observable
+final class MergedModel {
+    /// A change reads the record again and fetches only a missing older span.
+    var range = MergedRange.days90 { didSet { if range != oldValue { rangeChanged() } } }
+    /// The repo that the numbers and the week chart show; nil shows every repo.
+    var repo: String?
+    /// The repo row under the pointer, which then shows the grey hover fill.
+    var hovered: String?
+    private(set) var prs: [MergedPR] = []
+    /// What the record covers; nil before the first fetch.
+    private(set) var span: MergedSpan?
+    private(set) var loading = false
+    private(set) var error: String?
+    /// A gh problem (GH-2) from the last fetch; nil when it worked.
+    private(set) var problem: GitHubState?
+    /// The end of the range at the last read.
+    private(set) var now = Date()
+    @ObservationIgnored private let store: SharedStore
+    /// Opening the page fetches when the last fetch of the recent merges is older than this.
+    static let maxAge: TimeInterval = 3600
+
+    init(store: SharedStore) {
+        self.store = store
+    }
+
+    var from: Date { range.start(now: now) }
+
+    var stats: MergedStats { MergedStats(prs, from: from, to: now, repo: repo, calendar: .current) }
+
+    func open() {
+        load()
+        if let span, Date().timeIntervalSince(span.until) < Self.maxAge {
+            if from < span.since { Task { await fetch(recent: false) } }
+        } else {
+            Task { await fetch(recent: true) }
+        }
+    }
+
+    /// Refresh (Command-R) always fetches.
+    func refresh() async {
+        await fetch(recent: true)
+    }
+
+    /// A click on a repo row shows only that repo; a second click shows every repo again.
+    func toggle(_ name: String) {
+        repo = repo == name ? nil : name
+    }
+
+    /// The repo's merged PRs in the range on github.com.
+    func openOnGitHub(_ name: String) {
+        if let url = MergedSearch.webURL(repo: name, from: from) { NSWorkspace.shared.open(url) }
+    }
+
+    private func rangeChanged() {
+        load()
+        if span == nil || from < span!.since { Task { await fetch(recent: span == nil) } }
+    }
+
+    private func load() {
+        now = Date()
+        do {
+            let s = try store.get()
+            span = try s.mergedSpan()
+            prs = try s.mergedPRs(from: from, to: now)
+        } catch {
+            self.error = "Cannot read the record: \(error.localizedDescription)"
+        }
+    }
+
+    private func fetch(recent: Bool) async {
+        guard !loading else { return }
+        loading = true
+        let saved = await fetchOnce(recent: recent)
+        loading = false
+        // The range grew while the fetch ran: fetch the older span it now needs.
+        if saved, let span, range.start(now: Date()) < span.since { await fetch(recent: false) }
+    }
+
+    /// One fetch of the windows that the record lacks, saved with the span it asked. Returns true when it saved.
+    private func fetchOnce(recent: Bool) async -> Bool {
+        let started = Date()
+        let windows = MergedSearch.windows(from: range.start(now: started), now: started, stored: span, recent: recent)
+        guard let first = windows.first else { return false }
+        let f = await GitHub.fetchMerged(windows)
+        problem = f.state
+        guard let prs = f.prs else {
+            error = f.error
+            return false
+        }
+        let covering = DateInterval(start: windows.map(\.start).min() ?? first.start, end: windows.map(\.end).max() ?? first.end)
+        guard store.write({ try $0.saveMerged(prs, covering: covering, at: Date()) }) != nil else { return false }
+        error = nil
+        load()
+        return true
+    }
+}
+
+/// Merged (D22): the numbers, the merges a week and the merges a repo. A click on a repo filters the numbers and the
+/// week chart; Return or a double-click opens the repo's merged PRs on GitHub.
+struct MergedPage: View {
+    @Bindable var model: MergedModel
+    @FocusState private var reposFocused: Bool
+
+    var body: some View {
+        let stats = model.stats
+        content(stats)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationTitle("Merged")
+            .navigationSubtitle(subtitle(stats))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let error = model.error { ErrorLine(text: error) }
+            }
+            .toolbar {
+                if model.loading {
+                    ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Picker("Range", selection: $model.range) {
+                        ForEach(MergedRange.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help("Show the merges of the last 30 days, 90 days or 1 year")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.refresh() } }
+                        .keyboardShortcut("r")
+                        .disabled(model.loading)
+                        .help("Load the merged PRs again (⌘R)")
+                }
+            }
+            .onAppear { model.open() }
+    }
+
+    private func subtitle(_ stats: MergedStats) -> String {
+        if let repo = model.repo { return "\(repo) · \(stats.total) in \(model.range.phrase)" }
+        guard let until = model.span?.until else { return "" }
+        // Old data says when it is from (DESIGN.md P7).
+        let time = Calendar.current.isDateInToday(until) ? until.formatted(date: .omitted, time: .shortened)
+            : until.formatted(date: .abbreviated, time: .shortened)
+        return "Updated \(time)"
+    }
+
+    @ViewBuilder
+    private func content(_ stats: MergedStats) -> some View {
+        if let problem = model.problem {
+            GitHubProblemView(state: problem)
+        } else if model.span == nil {
+            if model.error == nil {
+                ProgressView()
+            } else {
+                ContentUnavailableView("Merged PRs Not Loaded", systemImage: "chart.bar",
+                                       description: Text("Refresh loads them again."))
+            }
+        } else if stats.repos.isEmpty {
+            ContentUnavailableView("No Merged PRs", systemImage: "chart.bar",
+                                   description: Text("You merged no PRs in the last \(model.range.phrase)."))
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    numbers(stats)
+                    weekChart(stats)
+                    repoList(stats)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: Numbers
+
+    private func numbers(_ stats: MergedStats) -> some View {
+        HStack(alignment: .top, spacing: 32) {
+            number("\(stats.total)", "merged")
+            // With a repo filter the repo count is always 1, and the subtitle names the repo.
+            if model.repo == nil { number("\(stats.repoCount)", stats.repoCount == 1 ? "repo" : "repos") }
+            number(stats.medianOpen.map(MergedStats.durationText) ?? "None", "median open to merge")
+            number(stats.perWeek.formatted(.number.precision(.fractionLength(stats.perWeek < 10 ? 1 : 0))), "per week")
+        }
+    }
+
+    private func number(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title.weight(.semibold)).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(value)")
+    }
+
+    private func heading(_ text: String) -> some View {
+        // A small tracked label, as the list section headers.
+        Text(text).font(.caption.weight(.semibold)).tracking(0.4).foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Week chart
+
+    private func weekChart(_ stats: MergedStats) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            heading(model.repo.map { "Merged per week · \($0)" } ?? "Merged per week")
+            Chart(stats.weeks) { week in
+                BarMark(x: .value("Week", week.start, unit: .weekOfYear), y: .value("Merged", week.count))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel("Week of \(week.start.formatted(date: .abbreviated, time: .omitted))")
+                    .accessibilityValue("\(week.count) merged")
+            }
+            .frame(height: 160)
+            .accessibilityLabel("Merged per week")
+            .accessibilityValue(stats.weeks.map { "\($0.start.formatted(.dateTime.day().month(.abbreviated))): \($0.count)" }
+                .joined(separator: ", "))
+        }
+    }
+
+    // MARK: Repo list
+
+    private func repoList(_ stats: MergedStats) -> some View {
+        let names = stats.repos.compactMap(\.repo)
+        let most = stats.repos.map(\.count).max() ?? 1
+        return VStack(alignment: .leading, spacing: 8) {
+            heading("Merged per repo")
+            VStack(spacing: 0) {
+                ForEach(stats.repos) { repoRow($0, most: most) }
+            }
+            .focusable()
+            .focused($reposFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.downArrow) { move(1, names) }
+            .onKeyPress(.upArrow) { move(-1, names) }
+            .onKeyPress(.return) {
+                guard let repo = model.repo else { return .ignored }
+                model.openOnGitHub(repo)
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                guard model.repo != nil else { return .ignored }
+                model.repo = nil
+                return .handled
+            }
+        }
+    }
+
+    /// The arrow keys move the repo filter through the named repos.
+    private func move(_ step: Int, _ names: [String]) -> KeyPress.Result {
+        guard !names.isEmpty else { return .ignored }
+        let index = model.repo.flatMap { names.firstIndex(of: $0) }.map { $0 + step } ?? (step > 0 ? 0 : names.count - 1)
+        model.repo = names[min(max(index, 0), names.count - 1)]
+        return .handled
+    }
+
+    /// One repo: its name, a bar and its count. The bar is the accent, and grey for the "N more" row and, while a repo
+    /// filter is on, for the other repos (DESIGN.md P4). The "N more" row does not react to a click.
+    @ViewBuilder
+    private func repoRow(_ r: MergedStats.Repo, most: Int) -> some View {
+        let selected = r.repo != nil && model.repo == r.repo
+        let accent = r.repo != nil && (model.repo == nil || selected)
+        let line = HStack(spacing: 12) {
+            Text(r.label)
+                .fontWeight(selected ? .semibold : .regular)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(width: 160, alignment: .leading)
+            GeometryReader { g in
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(accent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
+                    .frame(width: max(2, g.size.width * CGFloat(r.count) / CGFloat(max(most, 1))))
+            }
+            .frame(height: 10)
+            Text("\(r.count)").monospacedDigit().frame(minWidth: 32, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        if let name = r.repo {
+            line
+                .background(Color.primary.opacity(model.hovered == name ? 0.08 : 0), in: .rect(cornerRadius: 6))
+                .contentShape(.rect)
+                .onTapGesture {
+                    model.toggle(name)
+                    reposFocused = true
+                }
+                // A double-click opens the repo with its filter on, whatever the two single clicks did.
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    model.repo = name
+                    model.openOnGitHub(name)
+                })
+                .onHover { inside in
+                    if inside { model.hovered = name } else if model.hovered == name { model.hovered = nil }
+                }
+                .contextMenu {
+                    Button(selected ? "Show All Repos" : "Show Only \(name)") { model.toggle(name) }
+                    Button("Open Merged PRs on GitHub") { model.openOnGitHub(name) }
+                }
+                .help("Show only \(name); double-click to open its merged PRs on GitHub")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(name), \(r.count) merged")
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { model.toggle(name) }
+                .accessibilityAction(named: "Open Merged PRs on GitHub") { model.openOnGitHub(name) }
+        } else {
+            line
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(r.label) repos, \(r.count) merged")
+        }
+    }
+}

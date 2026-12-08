@@ -564,15 +564,16 @@ extension RowMark.Tone {
         }
     }
 
-    /// The role colour for small text, so it stays readable: in a light appearance the system colour 35 % toward black,
-    /// in a dark one the system colour. It starts from the system colour of the appearance, so Increase Contrast works.
+    /// The role colour for small text, so it stays readable on its chip (at least 4.9:1, WCAG AA): the system colour 40 %
+    /// toward black in a light appearance, 20 % toward white in a dark one. It starts from the system colour of the
+    /// appearance, so Increase Contrast works.
     var textColor: Color {
         let base = nsColor
         return Color(nsColor: NSColor(name: nil) { appearance in
             var resolved = base
             appearance.performAsCurrentDrawingAppearance { resolved = base.usingColorSpace(.sRGB) ?? base }
-            guard appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua else { return resolved }
-            return resolved.blended(withFraction: 0.35, of: .black) ?? resolved
+            let light = appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua
+            return resolved.blended(withFraction: light ? 0.40 : 0.20, of: light ? .black : .white) ?? resolved
         })
     }
 }

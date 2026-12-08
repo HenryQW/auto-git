@@ -271,8 +271,9 @@ struct SettingsView: View {
         Section {
             LabeledContent {
                 // Any value typed in the field, or 1 min steps with the arrows.
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
                     committing(TextField("Minutes between passes", text: model.text(.interval))
+                        .textFieldStyle(.roundedBorder)
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
@@ -315,10 +316,13 @@ struct SettingsView: View {
                 described("Approve PRs with no checks", "A PR with no checks counts as green.")
             }
             .disabled(!model.fields.approve.requireCIGreen)
-            committing(TextField(text: model.text(.reviewBody), prompt: Text("None"), axis: .vertical) {
+            LabeledContent {
+                committing(TextField("Review body", text: model.text(.reviewBody), prompt: Text("None"), axis: .vertical)
+                    .lineLimit(1...3)
+                    .settingField(), .reviewBody)
+            } label: {
                 described("Review body", "A comment on each approval.")
             }
-            .lineLimit(1...3), .reviewBody)
             fieldError(.reviewBody)
         }
         .dimmed(off)
@@ -351,9 +355,11 @@ struct SettingsView: View {
             Toggle(isOn: model.binding(\.merge.allowWithoutChecks)) {
                 described("Merge PRs with no checks", "Off: a PR without checks is not green.")
             }
-            committing(TextField(text: model.text(.requireLabel), prompt: Text("None")) {
+            LabeledContent {
+                committing(TextField("Required label", text: model.text(.requireLabel), prompt: Text("None")).settingField(), .requireLabel)
+            } label: {
                 described("Required label", "Merge only PRs with this label.")
-            }, .requireLabel)
+            }
             fieldError(.requireLabel)
             Toggle(isOn: model.binding(\.merge.deleteBranch)) {
                 described("Delete the branch", "After a merge. Off keeps the branch.")
@@ -370,9 +376,11 @@ struct SettingsView: View {
 
     @ViewBuilder private var linear: some View {
         Section {
-            committing(TextField(text: model.text(.workspace), prompt: Text("None")) {
+            LabeledContent {
+                committing(TextField("Workspace", text: model.text(.workspace), prompt: Text("None")).settingField(), .workspace)
+            } label: {
                 described("Workspace", "Keys open linear.app/<name>. Empty: off.")
-            }, .workspace)
+            }
             fieldError(.workspace)
         }
         ListEditor(title: "Team keys", help: "Only keys of these teams link. Empty: all teams.",
@@ -478,6 +486,12 @@ struct InvalidValueLine: View {
 }
 
 extension View {
+    /// A text setting: a visible field box, so "None" reads as an empty field and not as a value. It is 160 pt wide
+    /// and gives way first in a narrow window, so the label keeps as much of its column as it can (SET-4).
+    func settingField() -> some View {
+        textFieldStyle(.roundedBorder).labelsHidden().frame(minWidth: 80, idealWidth: 160, maxWidth: 160)
+    }
+
     /// A setting that has no effect now (SET-4): secondary text and grey switches. It stays editable, so the user can
     /// prepare the rules before turning the function on.
     func dimmed(_ on: Bool) -> some View {

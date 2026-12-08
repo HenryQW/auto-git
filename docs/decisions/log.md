@@ -199,3 +199,13 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Choice: each page command has one slot on every row, in a fixed order, and a command that does not apply leaves its slot empty; every row's time and marks column takes the width of the widest one (measured with a preference key), so the slots line up (DESIGN P6: controls do not jump). Rejected: buttons over the time and marks column (they would hide the clickable Linear keys).
   - Also (same day): `ViewThatFits` measures a row by its ideal width, which is the whole title, so a long title took the narrow layout in a wide window and its buttons left their slots. The wide layout now has an ideal width of its 300 pt minimum, so the narrow layout shows only when the row is narrow (LST-2). Demo mode has one long title to show this case.
   - Also (same day): the text gave the buttons room with trailing padding, so a hovered or selected row cut its title and subtitle shorter. The text now keeps its width and fades out under the buttons, from the first button that shows. Rejected: room kept on every row (every title would be shorter all the time).
+
+## D28: UI audit fixes
+
+- Question (2026-12-08): Henry asked for a check of every view for UI bugs. Three reviewers read 25 demo screenshots (every page, light and dark, 880 and 600 pt, selection, hover, search, folds open); the main session checked each finding on screen.
+- Choice (fixed):
+  - Secondary text in a selected row was pale blue on the accent. It is white at 85 % (LST-2).
+  - The text settings (Pass every, Review body, Required label, Workspace) had no field box, so "None" read as a saved value. They are bordered fields, 160 pt wide, in `LabeledContent` as Pass every was; a plain `TextField` label in the grouped form took a narrow column and wrapped even at 880 pt (SET-4).
+  - "min" no longer touches the stepper.
+  - Demo: the waiting PRs have the merge state GitHub reports for them (BLOCKED), so Merge does not show where it cannot happen; `--demo-open` also opens sections that start folded (Skipped).
+- Not changed: the counts in a pass header stay the pass's counts during a search (they describe the pass, not the matches); the first week bar of Merged can hold part of a week (noted, no rule broken); the gap between the Merged range picker and Refresh differs between captures (cause not found).

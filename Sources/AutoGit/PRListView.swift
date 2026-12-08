@@ -379,6 +379,12 @@ struct PRRowView: View {
     var commands: [RowCommand] = []
     @Environment(\.backgroundProminence) private var prominence
 
+    /// Secondary text. On the accent fill of a selected row, `.secondary` blends with the blue; white at 85 % stays
+    /// readable (LST-2).
+    private var quiet: AnyShapeStyle {
+        prominence == .increased ? AnyShapeStyle(Color.white.opacity(0.85)) : AnyShapeStyle(.secondary)
+    }
+
     private var showsCommands: Bool {
         commands.contains(where: \.available) && (state.hovered == row.id || state.selection == row.id)
     }
@@ -435,7 +441,7 @@ struct PRRowView: View {
                     if !row.subtitle.isEmpty {
                         Text(row.subtitle)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(quiet)
                             .lineLimit(row.wraps ? 2 : 1)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -482,7 +488,7 @@ struct PRRowView: View {
     }
 
     @ViewBuilder private var time: some View {
-        if let time = row.time { Text(Self.text(time)).font(.caption2.monospaced()).foregroundStyle(.secondary) }
+        if let time = row.time { Text(Self.text(time)).font(.caption2.monospaced()).foregroundStyle(quiet) }
     }
 
     @ViewBuilder private var marks: some View {

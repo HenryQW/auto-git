@@ -38,11 +38,11 @@ enum Demo {
         let prs = [
             mine("acme/api", 1234, "Add retry to webhook sender", ago(120), approvals: 2, keys: ["ABC-12"]),
             mine("acme/api", 1229, "Move billing jobs to the new queue", ago(25), rollup: "PENDING", review: "REVIEW_REQUIRED",
-                 approvals: 1, keys: ["ABC-15"]),
+                 mergeState: "BLOCKED", approvals: 1, keys: ["ABC-15"]),
             mine("acme/web", 881, "Fix date picker in Safari", ago(1500), base: "develop", rollup: "FAILURE",
-                 review: "CHANGES_REQUESTED"),
+                 review: "CHANGES_REQUESTED", mergeState: "BLOCKED"),
             mine("acme/infra", 77, "Bump the Terraform provider to 5.2 and move every module to the new state backend", ago(180),
-                 review: "REVIEW_REQUIRED", approvals: 1),
+                 review: "REVIEW_REQUIRED", mergeState: "BLOCKED", approvals: 1),
             mine("acme/web", 876, "Cache feature flags per request", ago(360), mergeState: "BEHIND", approvals: 2),
             mine("acme/api", 1240, "Try a new search index", ago(7200), draft: true, rollup: nil, review: "REVIEW_REQUIRED",
                  keys: ["ABC-21"]),
@@ -156,7 +156,11 @@ enum Demo {
             .activity: (model.window.activity, model.activity.sections),
         ]
         guard let (list, sections) = lists[page] else { return }
-        if args.contains("--demo-open") { list.openFolds = Set(sections.map(\.id)) }
+        // Open: every fold line, and every section that is folded at first (Skipped, skip-only passes).
+        if args.contains("--demo-open") {
+            list.openFolds = Set(sections.map(\.id))
+            list.toggled = Set(sections.filter(\.folded).map(\.id))
+        }
         if let text = argument("--demo-search") { list.query = text }
         let rows = list.visibleRows(PRSection.search(sections, list.query))
         if let n = argument("--demo-select").flatMap(Int.init), rows.indices.contains(n) { list.selection = rows[n].id }

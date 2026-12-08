@@ -70,6 +70,14 @@ public struct Chip: Equatable, Sendable {
     public static func reason(_ text: String) -> Chip {
         Chip(PRList.sentence(text), tone: RowMark.Tone(reason: text))
     }
+
+    /// Between the reasons of one skip in the log and the record ("merge conflicts; needs approval").
+    public static let separator = "; "
+
+    /// The chips of a stored reason text: one for each reason, in their order. A record from before D30 has one.
+    public static func reasons(_ text: String) -> [Chip] {
+        text.components(separatedBy: separator).filter { !$0.isEmpty }.map(reason)
+    }
 }
 
 /// The time at the end of a row.
@@ -104,8 +112,8 @@ public struct PRRow: Identifiable, Equatable, Sendable {
     public var title: String
     /// Repo and number, then the author or base. Empty: no subtitle line.
     public var subtitle: String
-    /// Why the PR waits or was skipped, as a chip after the subtitle (LST-4).
-    public var reason: Chip?
+    /// Why the PR waits or was skipped, as chips after the subtitle, the one to act on first first (LST-4, D30).
+    public var reasons: [Chip]
     /// Two subtitle lines, for an error the user must read.
     public var wraps = false
     /// A grey title: a draft.
@@ -119,14 +127,14 @@ public struct PRRow: Identifiable, Equatable, Sendable {
     /// The PR; nil for a row with no PR (a pass error).
     public var url: URL?
 
-    public init(id: String, mark: RowMark, title: String, subtitle: String, reason: Chip? = nil, wraps: Bool = false,
+    public init(id: String, mark: RowMark, title: String, subtitle: String, reasons: [Chip] = [], wraps: Bool = false,
                 dimmed: Bool = false, time: RowTime? = nil, approvals: Int? = nil, approved: Bool = false, issues: [IssueLink] = [],
                 url: URL? = nil) {
         self.id = id
         self.mark = mark
         self.title = title
         self.subtitle = subtitle
-        self.reason = reason
+        self.reasons = reasons
         self.wraps = wraps
         self.dimmed = dimmed
         self.time = time
@@ -137,7 +145,7 @@ public struct PRRow: Identifiable, Equatable, Sendable {
     }
 
     func matches(_ query: String) -> Bool {
-        ([title, subtitle, reason?.text ?? ""] + issues.map(\.key)).contains { $0.localizedCaseInsensitiveContains(query) }
+        ([title, subtitle] + reasons.map(\.text) + issues.map(\.key)).contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
 
@@ -191,18 +199,17 @@ public struct PRSection: Identifiable, Equatable, Sendable {
 
 /// The mapping from each data source to the sections of the shared list.
 public enum PRList {
-    /// My PRs: Ready to merge, Waiting, Drafts, from the merge rules. The mark is CI; a waiting row's reason is the first
+    /// My PRs: Ready to merge, Waiting, Drafts, from the merge rules. The mark is CI; a waiting row's reasons are every
     /// blocking condition (MRG-3). Linear keys show only with a workspace (PRS-4).
     public static func myPRs(_ prs: [PullRequest], config c: ConfigFields) -> [PRSection] {
         var ready: [PRRow] = [], waiting: [PRRow] = [], drafts: [PRRow] = []
         for pr in prs {
-            let block = MergeRules.block(pr, settings: c.merge)
-            let reason = block.flatMap { $0 == .draft ? nil : Chip.reason($0.text) }
+            let blocks = MergeRules.blocks(pr, settings: c.merge)
             let row = PRRow(id: pr.url.absoluteString, mark: .ci(pr.ci), title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · into \(pr.base)",
-                            reason: reason, dimmed: pr.isDraft, time: .age(pr.updatedAt), approvals: pr.isDraft ? nil : pr.approvals,
+                            reasons: blocks == [.draft] ? [] : blocks.map { Chip.reason($0.text) }, dimmed: pr.isDraft, time: .age(pr.updatedAt), approvals: pr.isDraft ? nil : pr.approvals,
                             approved: pr.reviewDecision == "APPROVED", issues: issues(pr.linearKeys, workspace: c.linearWorkspace),
                             url: pr.url)
-            switch block {
+            switch blocks.first {
             case nil: ready.append(row)
             case .draft?: drafts.append(row)
             default: waiting.append(row)
@@ -238,7 +245,7 @@ public enum PRList {
                 let ref = pullRef(url)
                 let parts = ["\(ref.repo ?? "") #\(ref.number.map(String.init) ?? "")", who == "merge" ? nil : who]
                 skipped.append(PRRow(id: "skip \(who) \(url)", mark: .skipped, title: title,
-                                     subtitle: parts.compactMap { $0 }.joined(separator: " · "), reason: .reason(reason), url: url))
+                                     subtitle: parts.compactMap { $0 }.joined(separator: " · "), reasons: Chip.reasons(reason), url: url))
             }
         }
         let errors = error.map { [PRRow(id: "error", mark: .error, title: "Dry run failed", subtitle: $0, wraps: true, time: .clock(at))] } ?? []
@@ -273,7 +280,7 @@ public enum PRList {
             if let info = a.info {
                 row.title = info.title
                 row.subtitle = [ref, info.author, failed ? a.detail : nil].compactMap { $0 }.joined(separator: " · ")
-                if !failed { row.reason = info.reason.map(Chip.reason) }
+                if !failed { row.reasons = info.reason.map(Chip.reasons) ?? [] }
             }
             if a.kind == .skip && !failed { skips.append(row) } else { rows.append(row) }
         }

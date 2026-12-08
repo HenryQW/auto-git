@@ -38,7 +38,7 @@ enum Demo {
         let prs = [
             mine("acme/api", 1234, "Add retry to webhook sender", ago(120), approvals: 2, keys: ["ABC-12"]),
             mine("acme/api", 1229, "Move billing jobs to the new queue", ago(25), rollup: "PENDING", review: "REVIEW_REQUIRED",
-                 mergeState: "BLOCKED", approvals: 1, keys: ["ABC-15"]),
+                 mergeState: "DIRTY", approvals: 1, keys: ["ABC-15"]),
             mine("acme/web", 881, "Fix date picker in Safari", ago(1500), base: "develop", rollup: "FAILURE",
                  review: "CHANGES_REQUESTED", mergeState: "BLOCKED"),
             mine("acme/infra", 77, "Bump the Terraform provider to 5.2 and move every module to the new state backend", ago(180),

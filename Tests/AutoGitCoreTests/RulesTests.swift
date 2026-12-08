@@ -141,6 +141,11 @@ func mergeablePR() -> PullRequest {
     // Same colour: the order of the rule list decides, so CI failing stays before conflicts.
     pr = mergeablePR(); pr.rollupState = "FAILURE"; pr.mergeStateStatus = "DIRTY"
     #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    // BLOCKED says nothing that "needs approval" does not; alone it stays.
+    pr = mergeablePR(); pr.reviewDecision = "REVIEW_REQUIRED"; pr.mergeStateStatus = "BLOCKED"
+    #expect(MergeRules.blocks(pr, settings: s) == [.notApproved("REVIEW_REQUIRED")])
+    pr = mergeablePR(); pr.mergeStateStatus = "BLOCKED"
+    #expect(MergeRules.blocks(pr, settings: s) == [.mergeState("BLOCKED")])
     // A draft is always a draft: its row is in Drafts and shows no reason.
     pr = mergeablePR(); pr.isDraft = true; pr.mergeStateStatus = "DIRTY"
     #expect(MergeRules.block(pr, settings: s) == .draft)

@@ -40,8 +40,9 @@ public enum Pass {
         }
         if c.merge.enabled || includeOff {
             for pr in snap.prs {
-                if let block = MergeRules.block(pr, settings: c.merge) {
-                    out.append(.skip(url: pr.url, who: "merge", reason: block.text, title: pr.title))
+                let blocks = MergeRules.blocks(pr, settings: c.merge)
+                if !blocks.isEmpty {
+                    out.append(.skip(url: pr.url, who: "merge", reason: MergeBlock.joined(blocks), title: pr.title))
                 } else if let args = MergeRules.ghArguments(pr, settings: c.merge) {
                     out.append(.merge(pr, arguments: args))
                 }

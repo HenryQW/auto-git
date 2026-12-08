@@ -25,12 +25,12 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     let waiting = sections[1].rows
     #expect(waiting.map(\.mark) == [.ciRunning, .ciPassing])
     #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev", "o/r #3 · into dev"])
-    #expect(waiting.map(\.reason) == [Chip("CI running", tone: .running), Chip("Changes requested", tone: .needsUser)])
+    #expect(waiting.map(\.reasons) == [[Chip("CI running", tone: .running)], [Chip("Changes requested", tone: .needsUser)]])
     // The approvals mark is green only when the review decision is APPROVED.
     #expect(waiting.map(\.approved) == [true, false])
     // Ready and draft rows have no reason; a draft is grey and has no approvals mark.
-    #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev" && sections[0].rows[0].reason == nil)
-    #expect(sections[2].rows[0].reason == nil)
+    #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev" && sections[0].rows[0].reasons.isEmpty)
+    #expect(sections[2].rows[0].reasons.isEmpty)
     #expect(sections[2].rows[0].dimmed && sections[2].rows[0].approvals == nil && sections[2].rows[0].mark == .ciNone)
     // No Linear workspace: no keys (PRS-4).
     #expect(sections[0].rows[0].issues.isEmpty)
@@ -59,7 +59,7 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     #expect(sections[0].rows[0].mark == .wouldMerge && sections[0].rows[0].subtitle == "o/r #1 · into dev · squash, delete branch")
     #expect(sections[1].rows[0].mark == .wouldApproveOff && sections[1].rows[0].subtitle == "acme/web #5 · bob · no checks")
     #expect(sections[2].folded && sections[2].rows[0].subtitle == "o/r #2")
-    #expect(sections[2].rows[0].reason == Chip("Needs approval", tone: .muted))
+    #expect(sections[2].rows[0].reasons == [Chip("Needs approval", tone: .muted)])
 
     let failed = PRList.dryRun([], config: c, error: "gh: HTTP 502", at: t0)
     #expect(failed.map(\.title) == ["Errors"])
@@ -84,7 +84,7 @@ private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord
     #expect(s.rows.map(\.mark) == [.merged, .error])
     #expect(s.rows.map(\.subtitle) == ["o/r #1", "o/r #2 · status 1: HTTP 405"])
     #expect(s.foldedRows.map(\.subtitle) == ["acme/web #9 · bob"] && s.foldLabel == "1 skipped")
-    #expect(s.foldedRows.map(\.reason) == [Chip("Draft", tone: .muted)] && s.rows.allSatisfy { $0.reason == nil })
+    #expect(s.foldedRows.map(\.reasons) == [[Chip("Draft", tone: .muted)]] && s.rows.allSatisfy { $0.reasons.isEmpty })
     #expect(s.rows[0].url == URL(string: "https://github.com/o/r/pull/1"))
 
     // Only skips: the section is folded.
@@ -176,4 +176,23 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
     // The reason chip is not in the subtitle, and search still finds it.
     #expect(PRSection.search(sections, "ci failing").first?.rows.count == 2)
     #expect(PRSection.search(sections, "nothing").isEmpty)
+}
+
+@Test func aWaitingRowShowsEveryReasonTheUrgentFirst() {
+    var p = pr(5, review: "REVIEW_REQUIRED"); p.mergeStateStatus = "DIRTY"
+    let row = PRList.myPRs([p], config: ConfigFields())[0].rows[0]
+    #expect(row.reasons == [Chip("Merge conflicts", tone: .failed), Chip("Needs approval", tone: .muted)])
+    // Search finds a reason that is not the first.
+    #expect(PRSection.search(PRList.myPRs([p], config: ConfigFields()), "needs approval").first?.rows.count == 1)
+}
+
+@Test func aSkipKeepsEveryReasonThroughTheRecord() {
+    var p = pr(6, rollup: "PENDING"); p.mergeStateStatus = "BEHIND"
+    var c = ConfigFields(); c.merge.enabled = true
+    let plan = Pass.plan(GitHubData.Snapshot(user: GitHubUser(login: "me", avatarURL: nil), prs: [p], approveCandidates: []), config: c)
+    guard case .skip(_, _, let reason, _) = plan.first else { Issue.record("no skip"); return }
+    #expect(reason == "behind base; CI running")
+    #expect(Chip.reasons(reason) == [Chip("Behind base", tone: .needsUser), Chip("CI running", tone: .running)])
+    // A record from before D30 has one reason.
+    #expect(Chip.reasons("needs approval") == [Chip("Needs approval", tone: .muted)])
 }

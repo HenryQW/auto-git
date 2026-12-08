@@ -316,10 +316,10 @@ struct PRListView<Empty: View>: View {
             .id(row.id)
     }
 
-    /// The subtitle, the reason and the approvals, as the row reads them to VoiceOver.
+    /// The subtitle, the reasons and the approvals, as the row reads them to VoiceOver.
     private static func accessibilityValue(_ row: PRRow) -> String {
         let approvals = row.approvals.map { "\($0) approvals" + (row.approved ? ", approved" : "") }
-        return [row.subtitle, row.reason?.text, approvals].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return [row.subtitle, row.reasons.isEmpty ? nil : row.reasons.map(\.text).joined(separator: ", "), approvals].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The row menu. Return and Command-C work on the selected row without it.
@@ -435,8 +435,7 @@ struct PRRowView: View {
                 .fontWeight(.medium)
                 .lineLimit(1)
                 .foregroundStyle(row.dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-            if !row.subtitle.isEmpty || row.reason != nil {
-                // The reason chip is never cut: the subtitle gives way first.
+            if !row.subtitle.isEmpty || !row.reasons.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if !row.subtitle.isEmpty {
                         Text(row.subtitle)
@@ -444,8 +443,10 @@ struct PRRowView: View {
                             .foregroundStyle(quiet)
                             .lineLimit(row.wraps ? 2 : 1)
                             .fixedSize(horizontal: false, vertical: true)
+                            // The repo and number stay whole; the reasons fold first.
+                            .layoutPriority(1)
                     }
-                    if let reason = row.reason { ChipView(chip: reason).fixedSize() }
+                    if !row.reasons.isEmpty { ReasonChips(chips: row.reasons) }
                 }
             }
         }
@@ -568,6 +569,36 @@ private struct RowCommandButton: View {
 /// A reason or a count as a chip (LST-4, ACT-1): caption, semibold, the tone's text colour on the tone at 15 %. A grey
 /// chip is quiet: the secondary colour and no fill, because waiting is normal. In a selected row (accent fill) the text
 /// is white on white at 20 %.
+/// A row's reasons (D30): every chip that fits, then "+N" for the rest, whose tooltip names them. The first chips are
+/// the ones to act on first, so a fold hides only the later ones.
+struct ReasonChips: View {
+    let chips: [Chip]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(stride(from: chips.count, through: 1, by: -1)), id: \.self) { shown in
+                HStack(spacing: 6) {
+                    ForEach(chips.prefix(shown), id: \.text) { ChipView(chip: $0) }
+                    if shown < chips.count { more(Array(chips.dropFirst(shown))) }
+                }
+                .fixedSize()
+            }
+            more(chips).fixedSize()
+        }
+    }
+
+    private func more(_ hidden: [Chip]) -> some View {
+        Text("+\(hidden.count)")
+            .font(.caption.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 4))
+            .help(hidden.map(\.text).joined(separator: "\n"))
+            .accessibilityLabel(hidden.map(\.text).joined(separator: ", "))
+    }
+}
+
 struct ChipView: View {
     let chip: Chip
     @Environment(\.backgroundProminence) private var prominence

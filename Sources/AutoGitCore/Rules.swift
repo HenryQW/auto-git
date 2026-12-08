@@ -98,6 +98,11 @@ public enum MergeBlock: Equatable, Sendable {
     case missingLabel(String)
     case unknownMethod(String)
 
+    /// Several reasons as one text for the log and the record (`ActionInfo.reason`); `Chip.reasons` splits it again.
+    public static func joined(_ blocks: [MergeBlock]) -> String {
+        blocks.map(\.text).joined(separator: Chip.separator)
+    }
+
     /// The reason in the log, the record and the rows of My PRs, Dry Run and Activity.
     public var text: String {
         switch self {
@@ -118,13 +123,18 @@ public enum MergeBlock: Equatable, Sendable {
 }
 
 public enum MergeRules {
-    /// The condition that blocks a merge, or nil when the PR can merge. A draft is always `.draft`. Else, of every
-    /// condition that holds, the one the user must act on first (MRG-3): a failure, then the user's move, then work in
-    /// progress, then waiting on others (the colours of LST-4); with the same colour, this order: base in the merge
-    /// bases; CI green; review decision APPROVED; merge state CLEAN; no unresolved review thread; the required label,
-    /// when one is set; a known merge method. The order changes only the reason, never whether the PR merges.
+    /// The condition that blocks a merge and that the user must act on first, or nil when the PR can merge (D29).
     public static func block(_ pr: PullRequest, settings s: MergeSettings) -> MergeBlock? {
-        if pr.isDraft { return .draft }
+        blocks(pr, settings: s).first
+    }
+
+    /// Every condition that blocks a merge; empty when the PR can merge. A draft is only `[.draft]`. Else the one the
+    /// user must act on first comes first (MRG-3): a failure, then the user's move, then work in progress, then
+    /// waiting on others (the colours of LST-4); with the same colour, this order: base in the merge bases; CI green;
+    /// review decision APPROVED; merge state CLEAN; no unresolved review thread; the required label, when one is set;
+    /// a known merge method. The order changes only the reasons, never whether the PR merges.
+    public static func blocks(_ pr: PullRequest, settings s: MergeSettings) -> [MergeBlock] {
+        if pr.isDraft { return [.draft] }
         var all: [MergeBlock] = []
         if !s.bases.contains(pr.base) { all.append(.base(pr.base)) }
         if let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.allowWithoutChecks) { all.append(block) }
@@ -133,8 +143,10 @@ public enum MergeRules {
         if pr.unresolvedThreads > 0 { all.append(.unresolvedThreads(pr.unresolvedThreads)) }
         if !s.requireLabel.isEmpty && !pr.labels.contains(s.requireLabel) { all.append(.missingLabel(s.requireLabel)) }
         if methodFlag(pr, settings: s) == nil { all.append(.unknownMethod(method(pr, settings: s))) }
-        // `min` keeps the first of equal ranks, so the list order decides within a colour.
-        return all.min { urgency($0) < urgency($1) }
+        // GitHub's BLOCKED and UNSTABLE sum up the review and check rules; next to another reason they say it twice.
+        if all.count > 1 { all.removeAll { [.mergeState("BLOCKED"), .mergeState("UNSTABLE")].contains($0) } }
+        // Sorted by rank, with the list order kept within a rank.
+        return all.enumerated().sorted { (urgency($0.element), $0.offset) < (urgency($1.element), $1.offset) }.map(\.element)
     }
 
     /// Lower acts first: failed, the user's move, running, then everything else.

@@ -11,26 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // A menu bar app must not quit when its last window (the Auto Git window) closes.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// The settings that Quit checks; set when the app model starts.
+    /// The settings that Quit saves; set when the app model starts.
     @MainActor static weak var settings: SettingsModel?
 
-    /// Quit with unsaved settings asks first, so edits are never lost without a word.
-    @MainActor func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let settings = Self.settings, settings.isDirty else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "Save the Settings Before You Quit?"
-        alert.informativeText = "Your changes are not saved in ~/.config/auto-git/config.json."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Don't Save")
-        alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            settings.save()
-            // A failed save shows its alert and keeps the app open.
-            return settings.isDirty ? .terminateCancel : .terminateNow
-        case .alertSecondButtonReturn: return .terminateNow
-        default: return .terminateCancel
-        }
+    /// Quit does not end the editing of a text field, so a typed value that is valid saves here (SET-6).
+    @MainActor func applicationWillTerminate(_ notification: Notification) {
+        Self.settings?.commitDrafts()
     }
 }
 

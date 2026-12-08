@@ -138,3 +138,14 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - Rejected: rerun whole runs (passing jobs would run again); a toolbar button for all failing PRs (one PR at a time keeps the effect clear; Henry asked for the row menu).
   - Row marks keep their caption size; only a symbol wider than 12 pt shrinks to fit (D20 made every mark 12 pt, which made the checkmarks heavier).
   - The search field that folds into a button at the 600 pt minimum width stays: it folds on Dry Run too, with only one toolbar button, so it is the system toolbar's width rule, not a control that takes its room.
+
+## D24: Settings save at once
+
+- Question (2026-12-08): how to make the Settings pages clearer and use fewer clicks? Henry picked items 7 to 9.
+- Choice:
+  - Dim the settings that have no effect (7). While "Approve teammates' PRs" or "Merge my PRs" is off, the other rows of its page show secondary labels and grey switches, and the switch's explanation says "Off: the settings below have no effect.". Team keys dim while Workspace is empty. The rows stay editable, so the user can prepare the rules before turning the function on.
+  - Lists hug their entries (8): one row for each entry, from 1 to 6 rows, then the list scrolls. The fixed 96 pt box is gone.
+  - Save each change at once, with Undo (9). The Save and Revert bar, Command-S and the quit alert are gone. A text field saves on Return or focus loss, so a half-typed value is never saved; a value that is not valid stays in its field with a line that names the problem. Undo and Redo use the window's undo manager, and each step writes `config.json`. Quit saves a valid value that is still in a field, because Quit does not end the editing of the field.
+  - The interval field no longer moves a value into 1 to 1440: a value out of the range is an error, as for the other fields.
+  - The add and remove errors of a list use the same secondary line as the text fields, not red.
+  - Rejected: disable the rows that have no effect (blocks preparing the rules); keep Save (one more click for each edit).

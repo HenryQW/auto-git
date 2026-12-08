@@ -4,12 +4,23 @@ import AutoGitCore
 import ServiceManagement
 import SwiftUI
 
+/// A setting that the user types. It saves when the user presses Return or the field loses focus, not on each key.
+enum TextSetting: Hashable {
+    case interval, reviewBody, requireLabel, workspace
+}
+
 @MainActor @Observable
 final class SettingsModel {
-    var fields = ConfigFields()
-    private(set) var saved = ConfigFields()
+    /// The settings as saved: each change saves at once (SET-5). Demo mode starts from its placeholder settings.
+    private(set) var fields = Demo.isOn ? Demo.config : ConfigFields()
     private var doc: ConfigDocument?
     var loadError: String?
+    /// The text of a field that the user edits and that is not saved yet; nil shows the saved value.
+    var drafts: [TextSetting: String] = [:]
+    /// Why the draft of a field was not saved. The field keeps its text.
+    var fieldErrors: [TextSetting: String] = [:]
+    /// The window's undo manager: Undo and Redo step through the saved changes. The view sets it.
+    @ObservationIgnored weak var undoManager: UndoManager?
     let authors = ListEditorModel()
     let owners = ListEditorModel()
     let bases = ListEditorModel()
@@ -24,22 +35,18 @@ final class SettingsModel {
     }
     private static let prCountKey = "showPRCount"
 
-    var isDirty: Bool { fields != saved }
-
-    /// Reads config.json again. Unsaved edits stay, so reopening the window does not lose them. Demo mode shows its
-    /// placeholder settings and reads no file.
+    /// Reads config.json again, so a change on disk shows when the window opens. A change on disk clears Undo: an undo
+    /// would write over it. Demo mode reads no file.
     func load() {
         openAtLogin = !Demo.isOn && SMAppService.mainApp.status == .enabled
-        guard !isDirty else { return }
-        if Demo.isOn {
-            (fields, saved, loadError) = (Demo.config, Demo.config, nil)
-            return
-        }
+        guard !Demo.isOn else { return }
         do {
             let d = try ConfigDocument.load(from: Paths.config)
             doc = d
-            fields = d.fields
-            saved = d.fields
+            if d.fields != fields {
+                undoManager?.removeAllActions(withTarget: self)
+                fields = d.fields
+            }
             loadError = nil
         } catch {
             doc = nil
@@ -57,24 +64,91 @@ final class SettingsModel {
         openAtLogin = SMAppService.mainApp.status == .enabled
     }
 
-    func revert() {
-        fields = saved
+    /// A binding that saves each change at once.
+    func binding<T>(_ path: WritableKeyPath<ConfigFields, T>) -> Binding<T> {
+        Binding(get: { self.fields[keyPath: path] }, set: { self.change(path, $0) })
     }
 
-    func save() {
-        if Demo.isOn {
-            saved = fields
-            return
-        }
-        guard let doc else { return }
+    /// Saves one value at once. A change that cannot be saved shows an alert and is not kept.
+    func change<T>(_ path: WritableKeyPath<ConfigFields, T>, _ value: T) {
         do {
-            try doc.save(fields, to: Paths.config)
-            fields = try Validation.validate(fields)
-            saved = fields
-            self.doc = try ConfigDocument.load(from: Paths.config)
+            try save(path, value)
         } catch {
             showAlert("Could Not Save Settings", error.localizedDescription)
         }
+    }
+
+    func save<T>(_ path: WritableKeyPath<ConfigFields, T>, _ value: T) throws {
+        var f = fields
+        f[keyPath: path] = value
+        try save(f)
+    }
+
+    /// Validates `new`, writes it to config.json (atomic, sectioned, unknown keys kept; demo mode writes no file) and
+    /// registers its undo. A value that is not valid throws and changes nothing.
+    func save(_ new: ConfigFields) throws {
+        let valid = try Validation.validate(new)
+        guard valid != fields else { return }
+        if !Demo.isOn {
+            guard let doc else { return }
+            let data = try doc.encoded(with: valid)
+            try data.write(to: Paths.config, options: .atomic)
+            self.doc = try ConfigDocument(data: data)
+        }
+        let old = fields
+        fields = valid
+        // An undo saves the fields before the change; the undo of that undo is the redo.
+        undoManager?.registerUndo(withTarget: self) { $0.restore(old) }
+    }
+
+    /// Undo and Redo: saves `old` again and drops the drafts, so each field shows the value that it saves.
+    private func restore(_ old: ConfigFields) {
+        drafts = [:]
+        fieldErrors = [:]
+        do {
+            try save(old)
+        } catch {
+            showAlert("Could Not Save Settings", error.localizedDescription)
+        }
+    }
+
+    /// The text that a field shows: its draft while the user edits it, else the saved value.
+    func text(_ s: TextSetting) -> Binding<String> {
+        Binding(get: {
+            if let draft = self.drafts[s] { return draft }
+            return switch s {
+            case .interval: String(self.fields.intervalMinutes)
+            case .reviewBody: self.fields.approve.reviewBody
+            case .requireLabel: self.fields.merge.requireLabel
+            case .workspace: self.fields.linearWorkspace
+            }
+        }, set: { self.drafts[s] = $0 })
+    }
+
+    /// Saves the draft of a field (Return or focus loss). A value that is not valid stays in the field with its error.
+    func commit(_ s: TextSetting) {
+        guard let text = drafts[s] else { return }
+        do {
+            switch s {
+            case .interval: try save(\.intervalMinutes, Validation.interval(text))
+            case .reviewBody: try save(\.approve.reviewBody, text)
+            case .requireLabel: try save(\.merge.requireLabel, text)
+            case .workspace: try save(\.linearWorkspace, text)
+            }
+            discardDraft(s)
+        } catch {
+            fieldErrors[s] = error.localizedDescription
+        }
+    }
+
+    func discardDraft(_ s: TextSetting) {
+        drafts[s] = nil
+        fieldErrors[s] = nil
+    }
+
+    /// Saves every draft, for a page that closes while a field has focus.
+    func commitDrafts() {
+        for s in drafts.keys { commit(s) }
     }
 }
 
@@ -96,8 +170,16 @@ struct SettingsView: View {
     @Bindable var model: SettingsModel
     /// One of `Page.settings`.
     let page: Page
+    @Environment(\.undoManager) private var undoManager
+    /// The text field that has focus; when it loses focus, its draft saves.
+    @FocusState private var focus: TextSetting?
 
-    /// One Settings page of the Auto Git window (D15), and under it Save and Revert while a change is not saved.
+    init(model: SettingsModel, page: Page) {
+        _model = Bindable(model)
+        self.page = page
+    }
+
+    /// One Settings page of the Auto Git window (D15). Each change saves at once (SET-5).
     var body: some View {
         VStack(spacing: 0) {
             if let error = model.loadError {
@@ -105,13 +187,17 @@ struct SettingsView: View {
                     .frame(maxHeight: .infinity)
             } else {
                 form.id(page)
-                if model.isDirty { saveBar }
             }
         }
         .navigationTitle("Settings")
-        // The file that Save writes. Demo mode writes no file, so it shows no path (WIN-4).
+        // The file that each change writes. Demo mode writes no file, so it shows no path (WIN-4).
         .navigationSubtitle(Demo.isOn ? "" : "~/.config/auto-git/config.json")
-        .onAppear { model.load() }
+        .onAppear {
+            model.undoManager = undoManager
+            model.load()
+        }
+        .onChange(of: focus) { old, _ in if let old { model.commit(old) } }
+        .onDisappear { model.commitDrafts() }
     }
 
     private var form: some View {
@@ -149,41 +235,38 @@ struct SettingsView: View {
         }
     }
 
-    /// Shows only while a change is not saved. Open at login is not in it: it applies at once.
-    private var saveBar: some View {
-        HStack(spacing: 8) {
-            Text("Changes are not saved.").font(.callout).foregroundStyle(.secondary)
-            Spacer()
-            Button("Revert") { model.revert() }
-                .help("Go back to the saved settings")
-            Button("Save") { model.save() }
-                .keyboardShortcut("s")
-                .buttonStyle(.borderedProminent)
-                .help("Write the settings to ~/.config/auto-git/config.json")
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+    /// A text field that saves its draft on Return or focus loss, and shows why a draft was not saved.
+    private func committing(_ field: some View, _ s: TextSetting) -> some View {
+        field
+            .focused($focus, equals: s)
+            .onSubmit { model.commit(s) }
+    }
+
+    @ViewBuilder private func fieldError(_ s: TextSetting) -> some View {
+        if let error = model.fieldErrors[s] { InvalidValueLine(text: error) }
     }
 
     @ViewBuilder private var general: some View {
         Section {
             LabeledContent {
-                // Any value typed in the field, or 1 min steps with the arrows; kept inside the range.
+                // Any value typed in the field, or 1 min steps with the arrows.
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    // A text binding updates while the user types, so the save bar shows and Command-S saves the value.
-                    TextField("Minutes between passes",
-                              text: Binding(get: { String(model.fields.intervalMinutes) },
-                                            set: { Int($0).map { model.fields.intervalMinutes = min(max($0, 1), 1440) } }))
+                    committing(TextField("Minutes between passes", text: model.text(.interval))
                         .labelsHidden()
                         .multilineTextAlignment(.trailing)
                         .monospacedDigit()
-                        .frame(width: 48)
+                        .frame(width: 48), .interval)
                     Text("min")
-                    Stepper("Minutes between passes", value: $model.fields.intervalMinutes, in: 1...1440).labelsHidden()
+                    Stepper("Minutes between passes",
+                            value: Binding(get: { model.fields.intervalMinutes },
+                                           set: { model.discardDraft(.interval); model.change(\.intervalMinutes, $0) }),
+                            in: 1...1440)
+                        .labelsHidden()
                 }
             } label: {
                 described("Pass every", "A pass runs each function that is on.")
             }
+            fieldError(.interval)
             Toggle(isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) })) {
                 described("Open at login", "Passes run only while Auto Git is open.")
             }
@@ -194,86 +277,107 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var approve: some View {
+        let off = !model.fields.approve.enabled
         Section {
-            Toggle(isOn: $model.fields.approve.enabled) {
-                described("Approve teammates' PRs", "Approves PRs from the authors below.")
+            Toggle(isOn: model.binding(\.approve.enabled)) {
+                described("Approve teammates' PRs", off ? Self.offNote : "Approves PRs from the authors below.")
             }
         }
         Section {
-            Toggle(isOn: $model.fields.approve.skipDrafts) {
+            Toggle(isOn: model.binding(\.approve.skipDrafts)) {
                 described("Skip drafts", "Draft PRs are never approved.")
             }
-            Toggle(isOn: $model.fields.approve.requireCIGreen) {
+            Toggle(isOn: model.binding(\.approve.requireCIGreen)) {
                 described("Require green CI", "Approve only when every check passed.")
             }
-            Toggle(isOn: $model.fields.approve.approveWithoutChecks) {
+            Toggle(isOn: model.binding(\.approve.approveWithoutChecks)) {
                 described("Approve PRs with no checks", "A PR with no checks counts as green.")
             }
             .disabled(!model.fields.approve.requireCIGreen)
-            TextField(text: $model.fields.approve.reviewBody, prompt: Text("None"), axis: .vertical) {
+            committing(TextField(text: model.text(.reviewBody), prompt: Text("None"), axis: .vertical) {
                 described("Review body", "A comment on each approval.")
             }
-            .lineLimit(1...3)
+            .lineLimit(1...3), .reviewBody)
+            fieldError(.reviewBody)
         }
-        ListEditor(title: "Authors", help: "Approve open PRs from these GitHub users.",
-                   placeholder: "GitHub login", items: $model.fields.approve.authors, model: model.authors,
-                   add: Validation.add(login:to:))
-        ListEditor(title: "Owners", help: "Only PRs in repos of these organizations. Empty: all.",
-                   placeholder: "Organization", items: $model.fields.approve.owners, model: model.owners,
-                   add: Validation.add(login:to:))
-        ListEditor(title: "Excluded base branches", help: "PRs into these branches are never approved.",
-                   placeholder: "Branch name", items: $model.fields.approve.excludeBases, model: model.bases,
-                   add: Validation.add(branch:to:))
+        .dimmed(off)
+        Group {
+            ListEditor(title: "Authors", help: "Approve open PRs from these GitHub users.",
+                       placeholder: "GitHub login", items: model.fields.approve.authors, model: model.authors,
+                       add: Validation.add(login:to:), save: { try model.save(\.approve.authors, $0) })
+            ListEditor(title: "Owners", help: "Only PRs in repos of these organizations. Empty: all.",
+                       placeholder: "Organization", items: model.fields.approve.owners, model: model.owners,
+                       add: Validation.add(login:to:), save: { try model.save(\.approve.owners, $0) })
+            ListEditor(title: "Excluded base branches", help: "PRs into these branches are never approved.",
+                       placeholder: "Branch name", items: model.fields.approve.excludeBases, model: model.bases,
+                       add: Validation.add(branch:to:), save: { try model.save(\.approve.excludeBases, $0) })
+        }
+        .dimmed(off)
     }
 
+    /// The explanation of a function's switch while it is off: the rows under it stay editable (SET-4).
+    private static let offNote = "Off: the settings below have no effect."
+
     @ViewBuilder private var merge: some View {
+        let off = !model.fields.merge.enabled
         Section {
-            Toggle(isOn: $model.fields.merge.enabled) {
-                described("Merge my PRs", "Merges the PRs in Ready to merge.")
+            Toggle(isOn: model.binding(\.merge.enabled)) {
+                described("Merge my PRs", off ? Self.offNote : "Merges the PRs in Ready to merge.")
             }
             .help("Merge when not a draft, CI is green, approvals are met, the merge state is clean and no review thread is open.")
         }
         Section {
-            Toggle(isOn: $model.fields.merge.allowWithoutChecks) {
+            Toggle(isOn: model.binding(\.merge.allowWithoutChecks)) {
                 described("Merge PRs with no checks", "Off: a PR without checks is not green.")
             }
-            TextField(text: $model.fields.merge.requireLabel, prompt: Text("None")) {
+            committing(TextField(text: model.text(.requireLabel), prompt: Text("None")) {
                 described("Required label", "Merge only PRs with this label.")
-            }
-            Toggle(isOn: $model.fields.merge.deleteBranch) {
+            }, .requireLabel)
+            fieldError(.requireLabel)
+            Toggle(isOn: model.binding(\.merge.deleteBranch)) {
                 described("Delete the branch", "After a merge. Off keeps the branch.")
             }
         }
+        .dimmed(off)
         ListEditor(title: "Base branches", help: "Merge only PRs into these branches.",
-                   placeholder: "Branch name", items: $model.fields.merge.bases, model: model.mergeBases,
-                   add: Validation.add(branch:to:),
+                   placeholder: "Branch name", items: model.fields.merge.bases, model: model.mergeBases,
+                   add: Validation.add(branch:to:), save: { try model.save(\.merge.bases, $0) },
                    warning: Self.mergeBasesNote(model.fields.merge.bases),
                    warningIsRisk: model.fields.merge.bases.contains(where: MergeSettings.protectedBases.contains))
+            .dimmed(off)
     }
 
     @ViewBuilder private var linear: some View {
         Section {
-            TextField(text: $model.fields.linearWorkspace, prompt: Text("None")) {
+            committing(TextField(text: model.text(.workspace), prompt: Text("None")) {
                 described("Workspace", "Keys open linear.app/<name>. Empty: off.")
-            }
+            }, .workspace)
+            fieldError(.workspace)
         }
         ListEditor(title: "Team keys", help: "Only keys of these teams link. Empty: all teams.",
-                   placeholder: "Team key", items: $model.fields.linearTeamKeys, model: model.teams,
-                   add: Validation.add(teamKey:to:))
+                   placeholder: "Team key", items: model.fields.linearTeamKeys, model: model.teams,
+                   add: Validation.add(teamKey:to:), save: { try model.save(\.linearTeamKeys, $0) })
+            .dimmed(model.fields.linearWorkspace.isEmpty)
     }
 }
 
 /// A list of strings under its name and explanation, with a text field to add one and the standard + and - buttons.
+/// Each add and remove saves at once (SET-5).
 struct ListEditor: View {
     let title: String
     let help: String
     let placeholder: String
-    @Binding var items: [String]
+    let items: [String]
     @Bindable var model: ListEditorModel
     let add: (String, [String]) throws -> [String]
+    let save: ([String]) throws -> Void
     var warning: String? = nil
     /// Orange triangle when true, a plain info line when false.
     var warningIsRisk = true
+
+    /// The list is as tall as its rows, from 1 (the empty state) to 6; more rows scroll (SET-4).
+    private static let rowHeight: CGFloat = 24
+    private var listHeight: CGFloat { CGFloat(min(max(items.count, 1), 6)) * Self.rowHeight }
 
     var body: some View {
         Section {
@@ -281,7 +385,8 @@ struct ListEditor: View {
             described(title, help, column: false)
             List(items, id: \.self, selection: $model.selection) { Text($0) }
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
-                .frame(height: 96)
+                .environment(\.defaultMinListRowHeight, Self.rowHeight)
+                .frame(height: listHeight)
                 // An empty list says so (DESIGN.md P7).
                 .overlay { if items.isEmpty { Text("No \(title.lowercased())").foregroundStyle(.secondary) } }
                 .onDeleteCommand(perform: remove)
@@ -306,17 +411,13 @@ struct ListEditor: View {
                     .foregroundStyle(warningIsRisk ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .font(.callout)
             }
-            if let error = model.error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                    .font(.callout)
-            }
+            if let error = model.error { InvalidValueLine(text: error) }
         }
     }
 
     private func addInput() {
         do {
-            items = try add(model.input, items)
+            try save(add(model.input, items))
             model.input = ""
             model.error = nil
         } catch {
@@ -325,8 +426,33 @@ struct ListEditor: View {
     }
 
     private func remove() {
-        items.removeAll { model.selection.contains($0) }
-        model.selection = []
+        do {
+            try save(items.filter { !model.selection.contains($0) })
+            model.selection = []
+            model.error = nil
+        } catch {
+            model.error = error.localizedDescription
+        }
+    }
+}
+
+/// Why a value was not saved, under its field. Secondary text, no red: the value stays in the field to fix.
+struct InvalidValueLine: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.secondary)
+            .font(.callout)
+    }
+}
+
+extension View {
+    /// A setting that has no effect now (SET-4): secondary text and grey switches. It stays editable, so the user can
+    /// prepare the rules before turning the function on.
+    func dimmed(_ on: Bool) -> some View {
+        foregroundStyle(on ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+            .tint(on ? Color.secondary : nil)
     }
 }
 

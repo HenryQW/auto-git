@@ -51,6 +51,7 @@ public enum ConfigError: LocalizedError, Equatable {
     case invalidTeamKey(String)
     case invalidWorkspace(String)
     case invalidInterval(Int)
+    case notANumber(String)
     case duplicate(String)
 
     public var errorDescription: String? {
@@ -63,6 +64,7 @@ public enum ConfigError: LocalizedError, Equatable {
         case .invalidTeamKey(let s): "\"\(s)\" is not a valid Linear team key. Use 2 to 10 letters or digits, starting with a letter."
         case .invalidWorkspace(let s): "\"\(s)\" is not a valid Linear workspace. Use lower-case letters, digits and hyphens."
         case .invalidInterval(let n): "\(n) minutes is not a valid interval. Use 1 to 1440."
+        case .notANumber(let s): "\"\(s)\" is not a number of minutes. Use 1 to 1440."
         case .duplicate(let s): "\"\(s)\" is already in the list."
         }
     }
@@ -197,6 +199,14 @@ public enum Validation {
         guard isValidBranch(s) else { throw ConfigError.invalidBranch(s) }
         guard !list.contains(s) else { throw ConfigError.duplicate(s) }
         return list + [s]
+    }
+
+    /// The pass interval as the user typed it, trimmed. Out of range is an error, not a value moved into the range.
+    public static func interval(_ input: String) throws -> Int {
+        let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let n = Int(s) else { throw s.isEmpty ? ConfigError.empty : ConfigError.notANumber(s) }
+        guard (1...1440).contains(n) else { throw ConfigError.invalidInterval(n) }
+        return n
     }
 
     /// Linear team keys are stored upper case.

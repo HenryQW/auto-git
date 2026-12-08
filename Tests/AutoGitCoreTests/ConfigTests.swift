@@ -108,6 +108,15 @@ private func tempFile(_ text: String) throws -> URL {
     #expect(throws: ConfigError.duplicate("main")) { try Validation.add(branch: "main", to: ["main"]) }
 }
 
+@Test func intervalRules() throws {
+    #expect(try Validation.interval(" 1440 ") == 1440)
+    #expect(try Validation.interval("1") == 1)
+    #expect(throws: ConfigError.invalidInterval(0)) { try Validation.interval("0") }
+    #expect(throws: ConfigError.invalidInterval(1441)) { try Validation.interval("1441") }
+    #expect(throws: ConfigError.notANumber("5m")) { try Validation.interval("5m") }
+    #expect(throws: ConfigError.empty) { try Validation.interval("  ") }
+}
+
 @Test func mergeBaseDefaultsNeverIncludeProtectedBranches() {
     #expect(MergeSettings().bases.allSatisfy { !MergeSettings.protectedBases.contains($0) })
 }

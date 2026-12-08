@@ -38,12 +38,12 @@ public struct MergedSpan: Equatable, Sendable {
 public enum MergedRange: Int, CaseIterable, Sendable {
     case days30 = 30, days90 = 90, year = 365
 
-    /// The picker option.
+    /// The picker option, short as in Stocks, so the toolbar fits at the 600 pt minimum width; VoiceOver reads `phrase`.
     public var title: String {
         switch self {
-        case .days30: "30 Days"
-        case .days90: "90 Days"
-        case .year: "1 Year"
+        case .days30: "1M"
+        case .days90: "3M"
+        case .year: "1Y"
         }
     }
 

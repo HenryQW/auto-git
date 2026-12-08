@@ -124,7 +124,7 @@ struct MergedPage: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Picker("Range", selection: $model.range) {
-                        ForEach(MergedRange.allCases, id: \.self) { Text($0.title).tag($0) }
+                        ForEach(MergedRange.allCases, id: \.self) { Text($0.title).accessibilityLabel($0.phrase).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()

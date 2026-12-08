@@ -443,9 +443,18 @@ struct PRRowView: View {
                 }
             }
         }
-        // 20 pt a button, 4 pt between them, 8 pt before them.
-        .padding(.trailing, showsCommands ? CGFloat(commands.count * 24 + 4) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The text keeps its width when the buttons show (no new line breaks or cuts on hover): it fades out under them.
+        .mask {
+            GeometryReader { g in
+                // 20 pt a button and 4 pt between them, from the first slot that shows a button, then 16 pt of fade.
+                let slots = showsCommands ? commands.count - (commands.firstIndex(where: \.available) ?? commands.count) : 0
+                let buttons = CGFloat(slots * 24), width = max(g.size.width, 1)
+                LinearGradient(stops: [.init(color: .black, location: max(0, (width - buttons - 16) / width)),
+                                       .init(color: buttons > 0 ? .clear : .black, location: max(0, (width - buttons) / width))],
+                               startPoint: .leading, endPoint: .trailing)
+            }
+        }
         .overlay(alignment: .trailing) {
             if showsCommands {
                 HStack(spacing: 4) {

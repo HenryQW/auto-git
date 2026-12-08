@@ -14,6 +14,8 @@ final class SettingsModel {
     /// The settings as saved: each change saves at once (SET-5). Demo mode starts from its placeholder settings.
     private(set) var fields = Demo.isOn ? Demo.config : ConfigFields()
     private var doc: ConfigDocument?
+    /// The bytes of config.json at the last load or save, to see a change made on disk since then.
+    @ObservationIgnored private var written: Data?
     var loadError: String?
     /// The text of a field that the user edits and that is not saved yet; nil shows the saved value.
     var drafts: [TextSetting: String] = [:]
@@ -43,6 +45,7 @@ final class SettingsModel {
         do {
             let d = try ConfigDocument.load(from: Paths.config)
             doc = d
+            written = try? Data(contentsOf: Paths.config)
             if d.fields != fields {
                 undoManager?.removeAllActions(withTarget: self)
                 fields = d.fields
@@ -79,6 +82,8 @@ final class SettingsModel {
     }
 
     func save<T>(_ path: WritableKeyPath<ConfigFields, T>, _ value: T) throws {
+        // A change made on disk since the last load or save stays: the new value goes on top of it.
+        _ = diskChanged()
         var f = fields
         f[keyPath: path] = value
         try save(f)
@@ -94,6 +99,7 @@ final class SettingsModel {
             let data = try doc.encoded(with: valid)
             try data.write(to: Paths.config, options: .atomic)
             self.doc = try ConfigDocument(data: data)
+            written = data
         }
         let old = fields
         fields = valid
@@ -101,10 +107,21 @@ final class SettingsModel {
         undoManager?.registerUndo(withTarget: self) { $0.restore(old) }
     }
 
-    /// Undo and Redo: saves `old` again and drops the drafts, so each field shows the value that it saves.
+    /// True when config.json changed on disk since the last load or save. The fields then take the file, and Undo
+    /// clears: its snapshots are older than the file and would write over the change (SET-5).
+    private func diskChanged() -> Bool {
+        guard !Demo.isOn, (try? Data(contentsOf: Paths.config)) != written else { return false }
+        load()
+        undoManager?.removeAllActions(withTarget: self)
+        return true
+    }
+
+    /// Undo and Redo: saves `old` again and drops the drafts, so each field shows the value that it saves. After a
+    /// change on disk it writes nothing.
     private func restore(_ old: ConfigFields) {
         drafts = [:]
         fieldErrors = [:]
+        guard !diskChanged() else { return }
         do {
             try save(old)
         } catch {
@@ -197,7 +214,11 @@ struct SettingsView: View {
             model.load()
         }
         .onChange(of: focus) { old, _ in if let old { model.commit(old) } }
-        .onDisappear { model.commitDrafts() }
+        .onDisappear {
+            model.commitDrafts()
+            // Undo belongs to this page: on another page, Command-Z would change a setting that the user cannot see.
+            undoManager?.removeAllActions(withTarget: model)
+        }
     }
 
     private var form: some View {

@@ -148,32 +148,29 @@ struct MyPRsPage: View {
 
     /// The row's own commands: Rerun Failed Jobs (PRS-6) and Update Branch (PRS-7), in the row menu and as inline buttons.
     private func commands(_ row: PRRow) -> [RowCommand] {
-        var out: [RowCommand] = []
-        if let pr = model.failingPR(row) {
-            out.append(RowCommand(title: "Rerun Failed Jobs", symbol: "arrow.clockwise",
-                                  shortcut: KeyboardShortcut("r", modifiers: [.command, .shift])) { Task { await model.rerunFailedJobs(pr) } })
-        }
-        if let pr = model.behindPR(row) {
-            out.append(RowCommand(title: "Update Branch", symbol: "arrow.triangle.branch") { Task { await model.updateBranch(pr) } })
-        }
-        if let pr = model.ownPR(row) {
-            // GitHub would merge it now; the Auto Merge rules (bases, label) do not limit a merge that the user asks for.
-            if !pr.isDraft, pr.mergeStateStatus == "CLEAN", let args = MergeRules.ghArguments(pr, settings: model.config.merge) {
-                let how = MergeRules.methodName(pr, settings: model.config.merge) + (model.config.merge.deleteBranch ? ", then deletes the branch" : "")
-                out.append(RowCommand(title: "Merge…", symbol: "arrow.triangle.merge") {
-                    guard confirm("Merge \(pr.repo) #\(pr.number) into \(pr.base)?", "\(pr.title)\n\nAuto Git merges it with \(how).",
-                                  button: "Merge") else { return }
-                    Task { await manual(.merge(pr, arguments: args)) }
-                })
-            }
-            out.append(RowCommand(title: "Close…", symbol: "xmark.circle") {
+        guard let pr = model.ownPR(row) else { return [] }
+        // Every row has the same four slots in the same order; a command that does not apply leaves its slot empty.
+        let failing = model.failingPR(row) != nil, behind = model.behindPR(row) != nil
+        // GitHub would merge it now; the Auto Merge rules (bases, label) do not limit a merge that the user asks for.
+        let args = !pr.isDraft && pr.mergeStateStatus == "CLEAN" ? MergeRules.ghArguments(pr, settings: model.config.merge) : nil
+        let how = MergeRules.methodName(pr, settings: model.config.merge) + (model.config.merge.deleteBranch ? ", then deletes the branch" : "")
+        return [
+            RowCommand(title: "Rerun Failed Jobs", symbol: "arrow.clockwise", shortcut: KeyboardShortcut("r", modifiers: [.command, .shift]),
+                       available: failing) { Task { await model.rerunFailedJobs(pr) } },
+            RowCommand(title: "Update Branch", symbol: "arrow.triangle.branch", available: behind) { Task { await model.updateBranch(pr) } },
+            RowCommand(title: "Merge…", symbol: "arrow.triangle.merge", available: args != nil) {
+                guard let args, confirm("Merge \(pr.repo) #\(pr.number) into \(pr.base)?", "\(pr.title)\n\nAuto Git merges it with \(how).",
+                                        button: "Merge") else { return }
+                Task { await manual(.merge(pr, arguments: args)) }
+            },
+            RowCommand(title: "Close…", symbol: "xmark.circle") {
                 guard confirm("Close \(pr.repo) #\(pr.number)?", "\(pr.title)\n\nThe branch stays, so you can open the PR again on GitHub.",
                               button: "Close PR") else { return }
                 Task { await manual(.close(pr)) }
-            })
-        }
-        return out
+            },
+        ]
     }
+
 
     /// A confirmation with a text button that names the action; Cancel is the Escape key.
     private func confirm(_ title: String, _ text: String, button: String) -> Bool {

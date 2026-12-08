@@ -17,6 +17,8 @@ final class PRListState {
     var hovered: String?
     /// The mark in a row under the pointer; the row keeps its own hover fill.
     var hoveredMark: String?
+    /// The width of the widest time and marks column (`MetadataWidthKey`).
+    var metadataWidth: CGFloat = 0
 
     /// A search shows every match, so nothing is folded while it runs.
     func isFolded(_ s: PRSection) -> Bool { query.isEmpty && s.folded != toggled.contains(s.id) }
@@ -39,8 +41,16 @@ struct RowCommand: Identifiable {
     let title: String
     var symbol: String?
     var shortcut: KeyboardShortcut?
+    /// False keeps the command's slot empty, so each command sits in the same place on every row.
+    var available = true
     let action: () -> Void
     var id: String { title }
+}
+
+/// The widest time and marks column of the shown rows: every row takes it, so the row buttons line up.
+private struct MetadataWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// The one list view of My PRs, Dry Run and Activity (D15): the toolbar's title, subtitle and search (the page adds its
@@ -96,7 +106,7 @@ struct PRListView<Empty: View>: View {
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
             // The selected row's commands that have a key (Rerun Failed Jobs, Command-Shift-R), the same way.
-            ForEach((selected(shown).map(commands) ?? []).filter { $0.shortcut != nil }) { c in
+            ForEach((selected(shown).map(commands) ?? []).filter { $0.shortcut != nil && $0.available }) { c in
                 Button(c.title, action: c.action)
                     .keyboardShortcut(c.shortcut)
                     .focusable(false)
@@ -117,6 +127,7 @@ struct PRListView<Empty: View>: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 8)
             }
+            .onPreferenceChange(MetadataWidthKey.self) { [state] width in MainActor.assumeIsolated { state.metadataWidth = width } }
             .onChange(of: state.selection) { _, id in if let id { proxy.scrollTo(id) } }
         }
         .focusable()
@@ -324,7 +335,7 @@ struct PRListView<Empty: View>: View {
         ForEach(row.issues, id: \.key) { issue in
             Button("Open \(issue.key) in Linear") { NSWorkspace.shared.open(issue.url) }
         }
-        let own = commands(row)
+        let own = commands(row).filter(\.available)
         if !own.isEmpty {
             Divider()
             ForEach(own) { c in Button(c.title, action: c.action).keyboardShortcut(c.shortcut) }
@@ -369,7 +380,7 @@ struct PRRowView: View {
     @Environment(\.backgroundProminence) private var prominence
 
     private var showsCommands: Bool {
-        !commands.isEmpty && (state.hovered == row.id || state.selection == row.id)
+        commands.contains(where: \.available) && (state.hovered == row.id || state.selection == row.id)
     }
 
     var body: some View {
@@ -437,7 +448,11 @@ struct PRRowView: View {
             if showsCommands {
                 HStack(spacing: 4) {
                     ForEach(commands) { c in
-                        if let symbol = c.symbol { RowCommandButton(command: c, symbol: symbol, hoverID: row.id + " " + c.title, state: state) }
+                        if let symbol = c.symbol, c.available {
+                            RowCommandButton(command: c, symbol: symbol, hoverID: row.id + " " + c.title, state: state)
+                        } else {
+                            Color.clear.frame(width: 20, height: 20).accessibilityHidden(true)
+                        }
                     }
                 }
             }
@@ -451,6 +466,8 @@ struct PRRowView: View {
         }
         // The marks are never cut: the title gives way first.
         .fixedSize()
+        .background { GeometryReader { Color.clear.preference(key: MetadataWidthKey.self, value: $0.size.width) } }
+        .frame(minWidth: state.metadataWidth, alignment: .trailing)
     }
 
     @ViewBuilder private var time: some View {

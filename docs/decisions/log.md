@@ -191,3 +191,9 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - Small coloured text uses the role colour 40 % toward black in the light appearance and 20 % toward white in the dark one, from the system colour of the appearance, so Increase Contrast still works. Measured on the chip fill: at least 4.9:1 in light and 5.0:1 in dark (WCAG AA for small text is 4.5:1); plain system green and orange on white are only 2.2:1.
   - Kept out, because they tell the user nothing: sidebar icon tints, section header icons and count colours, row or header washes and other surfaces, the menu bar menu, and the Merged page (it already uses the accent).
   - Rejected: B (a colour for each repo: the colour names no role) and C (coloured surfaces: colour on rows and headers, not on states).
+
+## D27: Row buttons in fixed slots
+
+- Question (2026-12-08): Henry saw the inline buttons of two rows at different places on hover. Why, and what keeps them still?
+- Cause: the buttons sat at the end of the row's text, which ends where that row's time and marks column starts, and that column is as wide as the row's own Linear keys; and each row showed only its own buttons, so the same button moved with the others.
+- Choice: each page command has one slot on every row, in a fixed order, and a command that does not apply leaves its slot empty; every row's time and marks column takes the width of the widest one (measured with a preference key), so the slots line up (DESIGN P6: controls do not jump). Rejected: buttons over the time and marks column (they would hide the clickable Linear keys).

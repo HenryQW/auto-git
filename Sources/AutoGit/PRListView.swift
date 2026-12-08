@@ -19,6 +19,8 @@ final class PRListState {
     var hoveredMark: String?
     /// The width of the widest time and marks column (`MetadataWidthKey`).
     var metadataWidth: CGFloat = 0
+    /// The row whose details show below it (PRS-9); one at a time.
+    var openDetails: String?
 
     /// A search shows every match, so nothing is folded while it runs.
     func isFolded(_ s: PRSection) -> Bool { query.isEmpty && s.folded != toggled.contains(s.id) }
@@ -55,7 +57,7 @@ private struct MetadataWidthKey: PreferenceKey {
 
 /// The one list view of My PRs, Dry Run and Activity (D15): the toolbar's title, subtitle and search (the page adds its
 /// one primary action), sections that fold, and rows that select (arrow keys), open (Return or double-click), copy
-/// their link (Command-C) and have a row menu. Edges as in Rounds: 16 pt for the chevron, 40 pt for the section name and
+/// their link (Command-C), open in place (Space, My PRs only, PRS-9) and have a row menu. Edges as in Rounds: 16 pt for the chevron, 40 pt for the section name and
 /// the row mark, 60 pt for the row title; fills start 8 pt from the edge.
 struct PRListView<Empty: View>: View {
     let title: String
@@ -67,14 +69,17 @@ struct PRListView<Empty: View>: View {
     private let commands: (PRRow) -> [RowCommand]
     /// Opens the page that a section note links to (`PRSection.noteTarget`).
     private let openNote: ((String) -> Void)?
+    /// The details of an open row, below the row (PRS-9); nil: rows do not open (Dry Run, Activity).
+    private let details: ((PRRow) -> AnyView)?
     @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
 
     init(title: String, subtitle: String, sections: [PRSection], state: PRListState,
          commands: @escaping (PRRow) -> [RowCommand] = { _ in [] }, openNote: ((String) -> Void)? = nil,
-         @ViewBuilder empty: () -> Empty) {
+         details: ((PRRow) -> AnyView)? = nil, @ViewBuilder empty: () -> Empty) {
         self.commands = commands
         self.openNote = openNote
+        self.details = details
         self.title = title
         self.subtitle = subtitle
         self.sections = sections
@@ -92,6 +97,10 @@ struct PRListView<Empty: View>: View {
             } else {
                 ContentUnavailableView.search(text: state.query)
             }
+        }
+        // An open row closes when it leaves the list (a refresh, a search or a fold).
+        .onChange(of: state.visibleRows(shown).map(\.id), initial: true) { [state] _, ids in
+            if let open = state.openDetails, !ids.contains(open) { state.openDetails = nil }
         }
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
@@ -140,6 +149,11 @@ struct PRListView<Empty: View>: View {
             open(row)
             return .handled
         }
+        .onKeyPress(.space) {
+            guard details != nil, let row = selected(shown) else { return .ignored }
+            toggleDetails(row)
+            return .handled
+        }
         .onCopyCommand {
             guard let url = selected(shown)?.url else { return [] }
             return [NSItemProvider(object: url.absoluteString as NSString)]
@@ -155,12 +169,26 @@ struct PRListView<Empty: View>: View {
             header(s)
         }
         if !state.isFolded(s) {
-            ForEach(s.rows) { row($0) }
+            ForEach(s.rows) { item($0) }
             if !s.foldedRows.isEmpty {
                 // A search shows every match, so its fold line would do nothing and count rows that do not show.
                 if state.query.isEmpty { foldLine(s) }
-                if state.isOpen(s) { ForEach(s.foldedRows) { row($0) } }
+                if state.isOpen(s) { ForEach(s.foldedRows) { item($0) } }
             }
+        }
+    }
+
+    /// A row and, when it is open, its details below it, from the title's edge (60 pt).
+    @ViewBuilder
+    private func item(_ r: PRRow) -> some View {
+        row(r)
+        if let details, state.openDetails == r.id {
+            details(r)
+                .padding(.leading, 52)
+                .padding(.trailing, 8)
+                .padding(.top, 2)
+                .padding(.bottom, 6)
+                .id(r.id + " details")
         }
     }
 
@@ -323,7 +351,7 @@ struct PRListView<Empty: View>: View {
         return [row.subtitle, reasons, approvals].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// The row menu. Return and Command-C work on the selected row without it.
+    /// The row menu. Return, Space and Command-C work on the selected row without it.
     @ViewBuilder
     private func menu(_ row: PRRow) -> some View {
         if let url = row.url {
@@ -332,6 +360,10 @@ struct PRListView<Empty: View>: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
             }
+        }
+        if details != nil {
+            Button(state.openDetails == row.id ? "Hide Details" : "Show Details") { toggleDetails(row) }
+                .keyboardShortcut(.space, modifiers: [])
         }
         ForEach(row.issues, id: \.key) { issue in
             Button("Open \(issue.key) in Linear") { NSWorkspace.shared.open(issue.url) }
@@ -349,6 +381,12 @@ struct PRListView<Empty: View>: View {
 
     private func open(_ row: PRRow) {
         if let url = row.url { NSWorkspace.shared.open(url) }
+    }
+
+    /// Opens or closes a row's details; the row becomes the selected row, so Space then closes it.
+    private func toggleDetails(_ row: PRRow) {
+        state.selection = row.id
+        state.openDetails = state.openDetails == row.id ? nil : row.id
     }
 
     /// Down from no selection picks the first row; up picks the last.

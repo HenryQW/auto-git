@@ -235,3 +235,9 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - A click opens My PRs through the View menu item, the path that the demo scenes use, because a notification has no SwiftUI `openWindow`.
   - A busy row has no commands, so a second click cannot start the same action again.
 - Rejected: 1A (one notice for each event: noise in a busy pass), 1C (a switch for each of six events: six more settings rows), 6B (a status line in the toolbar subtitle: seen only while the window is open), 6C (an animated menu bar icon: says little).
+
+## D34: PR details in place
+
+- Question (2026-12-08): how does a My PRs row show which checks fail, who reviews, and the open threads (mockups 4A, 4B, 4C in `.context/mockups/next.html`)?
+- Choice: 4A (Henry picked it). Space or Show Details opens the selected row in place: a panel below the row inside the list, so the window does not resize and it works at 600 pt (PRS-9). It shows each failed or running check (a click opens its page) and the count of passed ones, each reviewer and their state, the unresolved threads and the Linear keys. Rejected: 4B (a 200 pt pane on the right; at 600 pt the titles get short), 4C (a popover; it hides the rows under it and closes on the next click).
+- Data: one `gh api graphql` call for that PR only, when its row opens. The pass and the refresh do not ask the check list, because D19 measured it as most of the bytes; the user opens few rows, so a small call for each opened PR costs less. The app keeps the details by PR URL and head commit, and opening again fetches again after 60 s, the same age at which opening My PRs refreshes (PRS-3). A requested reviewer replaces their earlier review, because GitHub asks them again.

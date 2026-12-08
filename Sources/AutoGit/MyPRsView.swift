@@ -91,6 +91,20 @@ final class PRsModel {
         await refresh()
     }
 
+    /// The details of the PRs whose rows opened (PRS-9).
+    private(set) var details = PRDetailsCache()
+
+    /// Fetches a PR's details when its row opens: not while a fetch runs, and not when the details of its head commit
+    /// are less than 60 s old.
+    func loadDetails(_ pr: PullRequest) async {
+        guard details.needsFetch(pr.url, head: pr.headOid, now: Date()) else { return }
+        details.set(.loading, pr.url, head: pr.headOid)
+        switch await GitHub.details(pr) {
+        case .success(let d): details.set(.loaded(d, at: Date()), pr.url, head: pr.headOid)
+        case .failure(let e): details.set(.failed(e.text), pr.url, head: pr.headOid)
+        }
+    }
+
     /// The sections with the progress of each busy row (NTF-2).
     func withProgress(_ sections: [PRSection]) -> [PRSection] {
         guard !busy.isEmpty else { return sections }
@@ -137,7 +151,7 @@ struct MyPRsPage: View {
         let problem = model.github.flatMap { $0.isSignedIn ? nil : $0 }
         PRListView(title: "My PRs", subtitle: model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "",
                    sections: problem == nil ? model.withProgress(PRList.myPRs(model.prs, config: model.config)) : [], state: list,
-                   commands: commands) {
+                   commands: commands, details: { AnyView(PRDetailsView(row: $0, model: model, state: list)) }) {
             if let problem {
                 GitHubProblemView(state: problem)
             } else if model.updated == nil && model.error == nil {

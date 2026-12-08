@@ -56,6 +56,26 @@ enum Demo {
         return GitHubData.Snapshot(user: user, prs: prs, approveCandidates: candidates)
     }
 
+    /// The details of an open row (PRS-9), from the PR's CI and review decision.
+    static func details(_ pr: PullRequest) -> PRDetails {
+        func check(_ name: String, _ run: Int) -> PRDetails.Check {
+            .init(name: name, url: URL(string: "https://github.com/\(pr.repo)/actions/runs/\(run)"))
+        }
+        var d = PRDetails(headOid: pr.headOid, unresolvedThreads: pr.number == 881 ? 2 : pr.unresolvedThreads)
+        switch pr.ci {
+        case .failing: (d.failed, d.passed) = ([check("unit-tests", 1), check("e2e (safari)", 2)], 11)
+        case .pending: (d.running, d.passed) = ([check("build", 3), check("integration", 4)], 6)
+        case .passing: d.passed = 12
+        case .none: break
+        }
+        switch pr.reviewDecision {
+        case "CHANGES_REQUESTED": d.reviews = [.init(login: "bob", state: "CHANGES_REQUESTED"), .init(login: "carol", state: "PENDING")]
+        case "APPROVED": d.reviews = [.init(login: "bob", state: "APPROVED"), .init(login: "carol", state: "APPROVED")]
+        default: d.reviews = (pr.approvals > 0 ? [.init(login: "bob", state: "APPROVED")] : []) + [.init(login: "carol", state: "PENDING")]
+        }
+        return d
+    }
+
     static func removeStore() {
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: store.path + suffix) }
     }
@@ -152,7 +172,8 @@ enum Demo {
     }
 
     /// `--demo-scope dry-runs` (Activity), `--demo-open` (every fold line open), `--demo-select <n>` and
-    /// `--demo-hover <n>` (the nth visible row), `--demo-search <text>`, `--demo-size <width>x<height>` (the window; else 880 x 560).
+    /// `--demo-hover <n>` (the nth visible row), `--demo-search <text>`, `--demo-size <width>x<height>` (the window; else 880 x 560),
+    /// `--demo-details` (the selected row opens, PRS-9).
     @MainActor private static func listState(_ page: Page, _ model: AppModel) {
         if argument("--demo-scope") == "dry-runs" { model.activity.scope = .dryRuns }
         // The first window size unless asked: AppKit keeps the last size, so screenshots would differ between runs.
@@ -174,6 +195,7 @@ enum Demo {
         let rows = list.visibleRows(PRSection.search(sections, list.query))
         if let n = argument("--demo-select").flatMap(Int.init), rows.indices.contains(n) { list.selection = rows[n].id }
         if let n = argument("--demo-hover").flatMap(Int.init), rows.indices.contains(n) { list.hovered = rows[n].id }
+        if args.contains("--demo-details") { list.openDetails = list.selection }
     }
 
     private static var args: [String] { CommandLine.arguments }

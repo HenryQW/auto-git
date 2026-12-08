@@ -140,6 +140,32 @@ enum GitHub {
         }
     }
 
+    /// The details of one PR (PRS-9): one GraphQL call, only when its row opens (D34). `gh auth status` runs only when
+    /// the call fails, as in `fetch`.
+    static func details(_ pr: PullRequest) async -> Result<PRDetails, DetailsError> {
+        // Demo mode runs no gh.
+        if Demo.isOn { return .success(Demo.details(pr)) }
+        let env = environment
+        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
+            return .failure(DetailsError(text: "gh is not installed."))
+        }
+        do {
+            let r = try await Shell.run(gh, PRDetails.arguments(repo: pr.repo, number: pr.number), env: env)
+            let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
+            switch GitHubState.problem(ghPath: gh, query: r, authStatus: auth) {
+            case nil: return .success(try PRDetails.parse(Data(r.out.utf8)))
+            case .failed(let text)?: return .failure(DetailsError(text: text))
+            case let state?: return .failure(DetailsError(text: state.menuWarning ?? "GitHub CLI error"))
+            }
+        } catch {
+            return .failure(DetailsError(text: error.localizedDescription))
+        }
+    }
+
+    struct DetailsError: Error {
+        let text: String
+    }
+
     /// Rerun Failed Jobs (PRS-6): one `gh run list`, then one `gh run rerun --failed` for each failed run. Returns the
     /// error text, or nil.
     static func rerunFailedJobs(_ pr: PullRequest) async -> String? {

@@ -17,7 +17,7 @@ enum CLI {
             let stamp = Pass.stamp(started)
             for action in Pass.plan(snap, config: config, includeOff: true) {
                 let isMerge: Bool = switch action {
-                case .merge: true
+                case .merge, .close: true
                 case .approve: false
                 case .skip(_, let who, _, _): who == "merge"
                 }

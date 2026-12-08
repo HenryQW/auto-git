@@ -5,11 +5,12 @@ import SQLite3
 public enum PassSource: String, Sendable { case app, cli, backfill }
 
 /// What started a pass; nil on rows from version 1.
-public enum PassTrigger: String, Sendable { case schedule, runNow = "run_now", dryRun = "dry_run" }
+/// `manual`: a merge or close that the user asked for in My PRs (PRS-8); it is not a pass of the functions.
+public enum PassTrigger: String, Sendable { case schedule, runNow = "run_now", dryRun = "dry_run", manual }
 
 /// One action of a pass (approve, merge, skip, or error), as one row of the `actions` table.
 public struct ActionRecord: Equatable, Sendable {
-    public enum Kind: String, Sendable { case approve, merge, skip, error }
+    public enum Kind: String, Sendable { case approve, merge, close, skip, error }
 
     public var passID: Int64
     public var at: Date
@@ -76,6 +77,7 @@ extension Pass.Action {
         let (kind, repo, number, sha, info): (ActionRecord.Kind, String?, Int?, String?, ActionInfo) = switch self {
         case .approve(let pr): (.approve, pr.repo, pr.number, nil, ActionInfo(title: pr.title, author: pr.author))
         case .merge(let pr, _): (.merge, pr.repo, pr.number, pr.headOid, ActionInfo(title: pr.title))
+        case .close(let pr): (.close, pr.repo, pr.number, pr.headOid, ActionInfo(title: pr.title))
         case .skip(let url, let who, let reason, let title):
             (.skip, pullRef(url).repo, pullRef(url).number, nil, ActionInfo(title: title, author: who == "merge" ? nil : who, reason: reason))
         }
@@ -171,6 +173,9 @@ public final class ActionStore {
         CREATE TABLE merged_sync(
             id INTEGER PRIMARY KEY CHECK(id = 1), since INTEGER NOT NULL, until INTEGER NOT NULL, fetched_at INTEGER NOT NULL);
         """,
+        // Version 4: no table change. The action kind `close` and the trigger `manual` (PRS-8) are new, so a build
+        // that cannot read them stops at the version check (JOB-7) and does not fail on the rows.
+        "SELECT 1",
     ]
 
     private let db: OpaquePointer
@@ -257,14 +262,17 @@ public final class ActionStore {
 
     /// The latest live (not dry) pass with at least one action or an error; nil when there is none.
     public func lastLivePass() throws -> PassSummary? {
-        try summaries(where: "dry_run = 0 AND (error IS NOT NULL OR EXISTS(SELECT 1 FROM actions WHERE pass_id = passes.id))",
+        try summaries(where: "dry_run = 0 AND \(Self.notManual) AND (error IS NOT NULL OR EXISTS(SELECT 1 FROM actions WHERE pass_id = passes.id))",
                       limit: 1).first
     }
 
     /// The start of the latest live pass, with or without actions: the scheduler counts the next pass from it.
     public func lastLivePassStart() throws -> Date? {
-        try Statement(db, "SELECT max(started_at) FROM passes WHERE dry_run = 0").first { $0.date(0) } ?? nil
+        try Statement(db, "SELECT max(started_at) FROM passes WHERE dry_run = 0 AND \(Self.notManual)").first { $0.date(0) } ?? nil
     }
+
+    /// A manual merge or close is in Activity, but it is not the last pass of the menu and does not move the schedule.
+    static let notManual = "(\"trigger\" IS NULL OR \"trigger\" != 'manual')"
 
     /// The latest passes, newest first; only live or only dry-run passes when `dryRun` is set.
     public func passes(limit: Int, dryRun: Bool? = nil) throws -> [PassSummary] {

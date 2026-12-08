@@ -21,6 +21,7 @@ public struct RowMark: Equatable, Sendable {
     public static let wouldApproveOff = RowMark(symbol: "checkmark", tone: .muted, name: "Would approve, function off")
     public static let merged = RowMark(symbol: "arrow.triangle.merge", tone: .merged, name: "Merged")
     public static let approved = RowMark(symbol: "checkmark", tone: .ready, name: "Approved")
+    public static let closed = RowMark(symbol: "xmark", tone: .muted, name: "Closed")
     public static let skipped = RowMark(symbol: "forward", tone: .muted, name: "Skipped")
     public static let error = RowMark(symbol: "exclamationmark.triangle.fill", tone: .failed, name: "Error")
 
@@ -184,6 +185,8 @@ public enum PRList {
                 approve.append(PRRow(id: "approve \(pr.url)", mark: c.approve.enabled ? .wouldApprove : .wouldApproveOff,
                                      title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · \(pr.author) · \(ci)",
                                      time: pr.updatedAt.map(RowTime.age), url: pr.url))
+            // A pass never plans a close (PRS-8).
+            case .close: break
             case .skip(let url, let who, let reason, let title):
                 let ref = pullRef(url)
                 let parts = ["\(ref.repo ?? "") #\(ref.number.map(String.init) ?? "")", who == "merge" ? nil : who, sentence(reason)]
@@ -269,6 +272,7 @@ public enum PRList {
         case .schedule: "Schedule"
         case .runNow: "Run Now"
         case .dryRun: "Dry Run"
+        case .manual: "My PRs"
         case nil:
             switch pass.source {
             case .app: "App"
@@ -283,6 +287,7 @@ public enum PRList {
         return switch a.kind {
         case .approve: dryRun ? .wouldApprove : .approved
         case .merge: dryRun ? .wouldMerge : .merged
+        case .close: .closed
         case .skip: .skipped
         case .error: .error
         }

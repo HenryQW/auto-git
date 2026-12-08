@@ -138,6 +138,11 @@ public enum MergeRules {
         (s.method[pr.repo] ?? pr.defaultMergeMethod).uppercased()
     }
 
+    /// "squash", "a merge commit" or "rebase", for a confirmation.
+    public static func methodName(_ pr: PullRequest, settings s: MergeSettings) -> String {
+        ["MERGE": "a merge commit", "SQUASH": "squash", "REBASE": "rebase"][method(pr, settings: s)] ?? method(pr, settings: s).lowercased()
+    }
+
     /// The `gh pr merge` flag for the PR's method.
     public static func methodFlag(_ pr: PullRequest, settings s: MergeSettings) -> String? {
         ["MERGE": "--merge", "SQUASH": "--squash", "REBASE": "--rebase"][method(pr, settings: s)]

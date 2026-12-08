@@ -194,7 +194,7 @@ final class AppModel {
             switch action {
             case .approve(let pr): err = await GitHub.write(gh, Pass.approveArguments(pr, body: config.approve.reviewBody))
             case .merge(_, let args): err = await GitHub.write(gh, args)
-            case .skip: break
+            case .close, .skip: break
             }
             let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
             log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
@@ -210,6 +210,37 @@ final class AppModel {
             }
         }
         return nil
+    }
+
+    /// A merge or close that the user asked for in My PRs (PRS-8). It runs as its own pass with trigger `manual`, so it
+    /// is in the record, the log and Activity like a pass's actions, but it does not move the schedule (JOB-4).
+    func manual(_ action: Pass.Action) async {
+        let (pr, args, failure): (PullRequest, [String], String)
+        switch action {
+        case .merge(let p, let a): (pr, args, failure) = (p, a, "Could Not Merge the PR")
+        case .close(let p): (pr, args, failure) = (p, Pass.closeArguments(p), "Could Not Close the PR")
+        case .approve, .skip: return
+        }
+        let env = GitHub.environment
+        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
+            showAlert(failure, "gh is not installed.")
+            return
+        }
+        let started = Date()
+        guard let passID = store.write({ try $0.beginPass(source: .app, trigger: .manual, dryRun: false, at: started) }) else { return }
+        let err = await GitHub.write(gh, args)
+        let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
+        log(started, err.map { "error \(pr.url.absoluteString): \($0)" } ?? action.line(done: true))
+        store.write { try $0.insert(r) }
+        if err == nil, case .merge = action { store.write { try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) } }
+        store.write { try $0.finishPass(passID, at: Date(), error: nil) }
+        activity.reloadIfShown()
+        if let err {
+            showAlert(failure, err)
+        } else {
+            // The PR leaves My PRs at once; the next fetch confirms it (D19).
+            prs.prs.removeAll { $0.url == pr.url }
+        }
     }
 
     static func problemText(_ s: GitHubState) -> String? { s.menuWarning }

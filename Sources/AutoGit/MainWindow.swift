@@ -96,7 +96,7 @@ struct MainView: View {
         } detail: {
             let page = window.page ?? .myPRs
             switch page {
-            case .myPRs: MyPRsPage(model: model.prs, list: window.myPRs)
+            case .myPRs: MyPRsPage(model: model.prs, list: window.myPRs) { await model.manual($0) }
             case .dryRun: DryRunPage(model: model.dryRun, list: window.dryRun) { if let page = Page(rawValue: $0) { window.page = page } }
             case .activity: ActivityPage(model: model.activity, list: window.activity)
             case .merged: MergedPage(model: model.merged)
@@ -105,7 +105,7 @@ struct MainView: View {
             }
         }
         // Tall enough for the sidebar's head, every page and its foot, with no scrolling.
-        .frame(minWidth: 600, minHeight: 400)
+        .frame(minWidth: 600, minHeight: 428)
         .onAppear {
             // A regular app while the window is open: a Dock icon, Command-Tab and the app menus (as Rounds does).
             NSApp.setActivationPolicy(.regular)

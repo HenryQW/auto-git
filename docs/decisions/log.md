@@ -168,3 +168,14 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - The interval field no longer moves a value into 1 to 1440: a value out of the range is an error, as for the other fields.
   - The add and remove errors of a list use the same secondary line as the text fields, not red.
   - Rejected: disable the rows that have no effect (blocks preparing the rules); keep Save (one more click for each edit).
+
+## D25: Merge and Close from My PRs
+
+- Question (2026-12-08): Henry asked for a quick button on My PRs to merge or close a PR. Which rows, which guard, and where does it go in the record?
+- Choice:
+  - Inline buttons and row menu items, as Rerun and Update Branch (D23). Merge shows only when GitHub would merge now (not a draft, merge state CLEAN); the Auto Merge bases and label are rules for the automatic merge, not for a merge the user asks for. Close shows on every row.
+  - Both ask first: a merge reaches other people and cannot be undone, and Close sits next to Merge, so a slip is likely. The alert names the PR, the base and the method, and its button names the action (DESIGN Voice).
+  - Merge uses the same arguments as Auto Merge (`--match-head-commit`, the method, `--delete-branch` setting, never `--admin`). Close keeps the branch, so the PR can open again.
+  - Each runs as its own pass with trigger `manual`, so every GitHub write of the app is in the record, the log and Activity. A manual pass is left out of the scheduler's last pass and the menu summary, so it does not delay the next pass. The record gets a new action kind `close` and schema version 4 with no table change, so an older build stops at the version check (JOB-7) and does not fail on the new rows.
+  - Settings Undo (D24) clears when the Settings page closes, and a save reads config.json first: a change made on disk since the last load or save stays, the new value goes on top of it, and Undo clears, so an old snapshot never writes over the file.
+  - The range picker of Merged uses Stocks labels (1M, 3M, 1Y), so it fits at the minimum width, and the minimum window is 28 pt taller (one sidebar row), so the sidebar does not scroll (WIN-1).

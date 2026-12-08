@@ -5,6 +5,8 @@ public enum Pass {
     public enum Action: Equatable, Sendable {
         case approve(ApproveCandidate)
         case merge(PullRequest, arguments: [String])
+        /// Only from My PRs (PRS-8); a pass never plans it.
+        case close(PullRequest)
         /// `who`: the author of a teammate's PR, or "merge" for the user's own PR.
         case skip(url: URL, who: String, reason: String, title: String)
 
@@ -13,6 +15,7 @@ public enum Pass {
             switch self {
             case .approve(let pr): "\(done ? "approved" : "would approve") \(pr.url) (\(pr.author))"
             case .merge(let pr, _): "\(done ? "merged" : "would merge") \(pr.url) (merge)"
+            case .close(let pr): "closed \(pr.url) (close)"
             case .skip(let url, let who, let reason, _): "skip \(url) (\(who)): \(reason)"
             }
         }
@@ -45,6 +48,11 @@ public enum Pass {
             }
         }
         return out
+    }
+
+    /// The `gh` arguments that close one of the user's PRs. The branch stays, so the PR can open again.
+    public static func closeArguments(_ pr: PullRequest) -> [String] {
+        ["pr", "close", String(pr.number), "-R", pr.repo]
     }
 
     /// The `gh` arguments that approve a PR.

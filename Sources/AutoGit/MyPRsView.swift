@@ -55,6 +55,11 @@ final class PRsModel {
         prs.first { $0.url == row.url && $0.ci == .failing }
     }
 
+    /// One of the user's open PRs, which the row can merge or close (PRS-8).
+    func ownPR(_ row: PRRow) -> PullRequest? {
+        prs.first { $0.url == row.url }
+    }
+
     /// A PR that is behind its base, whose branch the row menu can update (PRS-7).
     func behindPR(_ row: PRRow) -> PullRequest? {
         prs.first { $0.url == row.url && $0.mergeStateStatus == "BEHIND" }
@@ -103,6 +108,8 @@ final class PRsModel {
 struct MyPRsPage: View {
     @Bindable var model: PRsModel
     let list: PRListState
+    /// A merge or close that the user confirmed (PRS-8); the app model runs and records it.
+    let manual: (Pass.Action) async -> Void
 
     var body: some View {
         // A gh problem (GH-2) takes the place of the list, also over the PRs of the last save.
@@ -149,7 +156,34 @@ struct MyPRsPage: View {
         if let pr = model.behindPR(row) {
             out.append(RowCommand(title: "Update Branch", symbol: "arrow.triangle.branch") { Task { await model.updateBranch(pr) } })
         }
+        if let pr = model.ownPR(row) {
+            // GitHub would merge it now; the Auto Merge rules (bases, label) do not limit a merge that the user asks for.
+            if !pr.isDraft, pr.mergeStateStatus == "CLEAN", let args = MergeRules.ghArguments(pr, settings: model.config.merge) {
+                let how = MergeRules.methodName(pr, settings: model.config.merge) + (model.config.merge.deleteBranch ? ", then deletes the branch" : "")
+                out.append(RowCommand(title: "Merge…", symbol: "arrow.triangle.merge") {
+                    guard confirm("Merge \(pr.repo) #\(pr.number) into \(pr.base)?", "\(pr.title)\n\nAuto Git merges it with \(how).",
+                                  button: "Merge") else { return }
+                    Task { await manual(.merge(pr, arguments: args)) }
+                })
+            }
+            out.append(RowCommand(title: "Close…", symbol: "xmark.circle") {
+                guard confirm("Close \(pr.repo) #\(pr.number)?", "\(pr.title)\n\nThe branch stays, so you can open the PR again on GitHub.",
+                              button: "Close PR") else { return }
+                Task { await manual(.close(pr)) }
+            })
+        }
         return out
+    }
+
+    /// A confirmation with a text button that names the action; Cancel is the Escape key.
+    private func confirm(_ title: String, _ text: String, button: String) -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
 

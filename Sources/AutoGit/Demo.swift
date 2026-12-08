@@ -174,8 +174,13 @@ enum Demo {
     /// `--demo-scope dry-runs` (Activity), `--demo-open` (every fold line open), `--demo-select <n>` and
     /// `--demo-hover <n>` (the nth visible row), `--demo-search <text>`, `--demo-size <width>x<height>` (the window; else 880 x 560),
     /// `--demo-details` (the selected row opens, PRS-9).
+    /// `--demo-merged-repo <n>` (Merged: the nth repo row, from 0, is the filter).
     @MainActor private static func listState(_ page: Page, _ model: AppModel) {
         if argument("--demo-scope") == "dry-runs" { model.activity.scope = .dryRuns }
+        if page == .merged, let n = argument("--demo-merged-repo").flatMap(Int.init) {
+            let repos = model.merged.stats.repos
+            if repos.indices.contains(n), let name = repos[n].repo { model.merged.repo = name }
+        }
         // The first window size unless asked: AppKit keeps the last size, so screenshots would differ between runs.
         let size = argument("--demo-size")?.split(separator: "x").compactMap { Double($0) } ?? []
         NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowModel.id) == true }?

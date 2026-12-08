@@ -304,7 +304,7 @@ struct SettingsView: View {
                 described("Open at login", "Passes run only while Auto Git is open.")
             }
             Toggle(isOn: $model.showPRCount) {
-                described("Show open PRs in the menu bar", "Shows the count next to the icon.")
+                described("Show open PRs in the menu bar", "Shows the count, and a dot when a PR needs you.")
             }
             Toggle(isOn: $model.showPRsInMenu) {
                 described("Show open PRs in the menu", "Lists them in the menu; a click opens one.")

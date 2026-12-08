@@ -39,6 +39,9 @@ final class PRsModel {
     /// The count next to the menu bar icon (MNU-2); nil while the PRs are not known, so it never shows a false zero.
     var openCount: Int? { cannotLoad || updated == nil ? nil : prs.count }
 
+    /// The PRs in Needs you, for the dot on the menu bar icon (MNU-2); nil while the PRs are not known.
+    var needsYouCount: Int? { openCount == nil ? nil : PRList.needsYouCount(prs, config: config) }
+
     var cannotLoad: Bool { error != nil || (github.map { !$0.isSignedIn } ?? false) }
 
     /// A fetch without the approve search; reads only.
@@ -139,7 +142,7 @@ final class PRsModel {
     }
 }
 
-/// My PRs: Ready to merge, Waiting and Drafts (PRS-1). The toolbar has Refresh and the GitHub account (GH-1).
+/// My PRs: Needs you, Ready to merge, Waiting on others and Drafts (PRS-1). The toolbar has Refresh and the GitHub account (GH-1).
 struct MyPRsPage: View {
     @Bindable var model: PRsModel
     let list: PRListState

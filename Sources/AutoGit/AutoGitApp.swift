@@ -112,6 +112,9 @@ final class AppModel {
     /// The open PR count next to the icon, when the setting is on and the count is known (MNU-2).
     var menuBarCount: Int? { settings.showPRCount ? prs.openCount : nil }
 
+    /// The PRs that need the user, while the count shows: more than 0 puts an orange dot on the icon (MNU-2, D32).
+    var menuBarNeedsYou: Int { menuBarCount == nil ? 0 : prs.needsYouCount ?? 0 }
+
     var statusText: String {
         guard isOn else { return "Stopped" }
         if passRunning { return "Running, pass in progress" }
@@ -306,10 +309,11 @@ struct AutoGitApp: App {
         } label: {
             // The status item shows the image, then the text (MNU-2).
             HStack {
-                Image(systemName: model.symbol)
+                if model.menuBarNeedsYou > 0 { Image(nsImage: Self.dotted(model.symbol)) } else { Image(systemName: model.symbol) }
                 if let count = model.menuBarCount { Text("\(count)").monospacedDigit() }
             }
-            .accessibilityLabel("Auto Git: \(model.statusText)" + (model.menuBarCount.map { ", \($0) open PRs" } ?? ""))
+            .accessibilityLabel("Auto Git: \(model.statusText)" + (model.menuBarCount.map { ", \($0) open PRs" } ?? "")
+                + (model.menuBarNeedsYou > 0 ? ", \(model.menuBarNeedsYou) need you" : ""))
         }
         // Every list and setting is in one window with a sidebar (D15). Settings is a page of it, not a scene.
         Window("Auto Git", id: WindowModel.id) {
@@ -317,6 +321,30 @@ struct AutoGitApp: App {
         }
         .defaultSize(width: 880, height: 560)
         .commands { AppCommands(model: model) }
+    }
+
+    /// The icon with a small orange dot at its top right (MNU-2). A status item draws a template image in one colour, so
+    /// this image is not a template: it draws the symbol in the label colour of the menu bar's appearance at draw time.
+    private static func dotted(_ symbol: String) -> NSImage {
+        let config = NSImage.SymbolConfiguration(pointSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+        guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) else {
+            return NSImage()
+        }
+        let image = NSImage(size: base.size, flipped: false) { rect in
+            base.draw(in: rect)
+            NSColor.labelColor.set()
+            rect.fill(using: .sourceAtop)
+            let dot = NSRect(x: rect.maxX - 6, y: rect.maxY - 6, width: 6, height: 6)
+            // A clear ring keeps the dot apart from the symbol.
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            NSColor.systemOrange.setFill()
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
     }
 }
 

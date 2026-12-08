@@ -211,10 +211,29 @@ struct MergedPage: View {
         VStack(alignment: .leading, spacing: 8) {
             heading(model.repo.map { "Merged per week · \($0)" } ?? "Merged per week")
             Chart(stats.weeks) { week in
+                // A part week (the first or the current one) is lighter, so its low count does not read as a slow week.
                 BarMark(x: .value("Week", week.start, unit: .weekOfYear), y: .value("Merged", week.count))
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityLabel("Week of \(week.start.formatted(date: .abbreviated, time: .omitted))")
+                    .foregroundStyle(Color.accentColor.opacity(week.isPart ? 0.4 : 1))
+                    .accessibilityLabel("Week of \(week.start.formatted(date: .abbreviated, time: .omitted))"
+                        + (week.partText.map { ". \($0)" } ?? ""))
                     .accessibilityValue("\(week.count) merged")
+            }
+            .chartOverlay { proxy in
+                // A chart mark has no tooltip: a clear area over each part week's slot carries it.
+                GeometryReader { geo in
+                    if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                        ForEach(stats.weeks.filter(\.isPart)) { week in
+                            if let x0 = proxy.position(forX: week.start),
+                               let x1 = proxy.position(forX: week.start.addingTimeInterval(7 * 86_400)) {
+                                Rectangle().fill(.clear).contentShape(Rectangle())
+                                    .frame(width: max(x1 - x0, 1), height: plot.height)
+                                    .position(x: plot.minX + (x0 + x1) / 2, y: plot.midY)
+                                    .help(week.partText ?? "")
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                }
             }
             .frame(height: 160)
             .accessibilityLabel("Merged per week")

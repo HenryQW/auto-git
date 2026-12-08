@@ -16,22 +16,31 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     return p
 }
 
-@Test func myPRsGroupByMergeStateWithCIMarksAndTheFirstBlock() {
+@Test func myPRsGroupByWhoActsWithCIMarksAndEveryBlock() {
     var c = ConfigFields()
-    let sections = PRList.myPRs([pr(1), pr(2, rollup: "PENDING"), pr(3, review: "CHANGES_REQUESTED"), pr(4, draft: true, rollup: nil)],
-                                config: c)
-    #expect(sections.map(\.title) == ["Ready to merge", "Waiting", "Drafts"])
-    #expect(sections.map(\.count) == [1, 2, 1])
-    let waiting = sections[1].rows
+    var behind = pr(5, review: "REVIEW_REQUIRED"); behind.mergeStateStatus = "BEHIND"
+    let sections = PRList.myPRs([pr(1), pr(2, rollup: "PENDING"), pr(3, review: "CHANGES_REQUESTED"), pr(4, draft: true, rollup: nil),
+                                 pr(6, rollup: "FAILURE"), pr(7, review: "REVIEW_REQUIRED"), behind], config: c)
+    // A red or orange first reason needs the user; a blue or grey one waits on others (D32).
+    #expect(sections.map(\.id) == ["needs-you", "ready", "waiting", "drafts"])
+    #expect(sections.map(\.title) == ["Needs you", "Ready to merge", "Waiting on others", "Drafts"])
+    #expect(sections.map { $0.rows.map(\.subtitle) } == [["o/r #3 · into dev", "o/r #6 · into dev", "o/r #5 · into dev"],
+                                                       ["o/r #1 · into dev"], ["o/r #2 · into dev", "o/r #7 · into dev"],
+                                                       ["o/r #4 · into dev"]])
+    #expect(sections.map(\.count) == [3, 1, 2, 1])
+    #expect(PRList.needsYouCount([pr(1), pr(2, rollup: "PENDING"), pr(3, review: "CHANGES_REQUESTED"), behind], config: c) == 2)
+    #expect(PRList.needsYouCount([pr(1), pr(4, draft: true, rollup: "FAILURE")], config: c) == 0)
+    let needsYou = sections[0].rows, waiting = sections[2].rows
+    #expect(needsYou[0].reasons == [Chip("Changes requested", tone: .needsUser)])
+    #expect(needsYou[2].reasons == [Chip("Behind base", tone: .needsUser), Chip("Needs approval", tone: .muted)])
     #expect(waiting.map(\.mark) == [.ciRunning, .ciPassing])
-    #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev", "o/r #3 · into dev"])
-    #expect(waiting.map(\.reasons) == [[Chip("CI running", tone: .running)], [Chip("Changes requested", tone: .needsUser)]])
+    #expect(waiting.map(\.reasons) == [[Chip("CI running", tone: .running)], [Chip("Needs approval", tone: .muted)]])
     // The approvals mark is green only when the review decision is APPROVED.
     #expect(waiting.map(\.approved) == [true, false])
     // Ready and draft rows have no reason; a draft is grey and has no approvals mark.
-    #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev" && sections[0].rows[0].reasons.isEmpty)
-    #expect(sections[2].rows[0].reasons.isEmpty)
-    #expect(sections[2].rows[0].dimmed && sections[2].rows[0].approvals == nil && sections[2].rows[0].mark == .ciNone)
+    #expect(sections[1].rows[0].reasons.isEmpty)
+    #expect(sections[3].rows[0].reasons.isEmpty)
+    #expect(sections[3].rows[0].dimmed && sections[3].rows[0].approvals == nil && sections[3].rows[0].mark == .ciNone)
     // No Linear workspace: no keys (PRS-4).
     #expect(sections[0].rows[0].issues.isEmpty)
     c.linearWorkspace = "acme"
@@ -171,7 +180,7 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
 @Test func searchKeepsMatchingRowsAndCountsThem() {
     let sections = PRList.myPRs([pr(1), pr(2, rollup: "FAILURE"), pr(3, rollup: "FAILURE")], config: ConfigFields())
     let found = PRSection.search(sections, "pr 3")
-    #expect(found.map(\.title) == ["Waiting"] && found[0].count == 1 && found[0].rows[0].title == "PR 3 ABC-3")
+    #expect(found.map(\.title) == ["Needs you"] && found[0].count == 1 && found[0].rows[0].title == "PR 3 ABC-3")
     #expect(PRSection.search(sections, "  ") == sections)
     // The reason chip is not in the subtitle, and search still finds it.
     #expect(PRSection.search(sections, "ci failing").first?.rows.count == 2)
@@ -197,13 +206,13 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
     #expect(Chip.reasons("needs approval") == [Chip("Needs approval", tone: .muted)])
 }
 
-@Test func theMenuShowsReadyThenWaitingUpToTheLimitAndNoDrafts() {
-    let prs = [pr(1), pr(2, rollup: "FAILURE"), pr(3, rollup: "PENDING"), pr(4, draft: true)]
+@Test func theMenuShowsNeedsYouReadyThenWaitingUpToTheLimitAndNoDrafts() {
+    let prs = [pr(1), pr(2, rollup: "FAILURE"), pr(3, rollup: "PENDING"), pr(4, draft: true), pr(5, rollup: "PENDING")]
     let all = PRList.myPRs(prs, config: ConfigFields())
     let menu = PRList.menu(all)
-    #expect(menu.sections.map(\.title) == ["Ready to merge", "Waiting"] && menu.sections.map(\.rows.count) == [1, 2])
-    #expect(menu.hidden == 1)
-    let short = PRList.menu(all, limit: 2)
-    #expect(short.sections.map(\.rows.count) == [1, 1] && short.hidden == 2)
+    #expect(menu.sections.map(\.title) == ["Needs you", "Ready to merge", "Waiting on others"])
+    #expect(menu.sections.map(\.rows.count) == [1, 1, 2] && menu.hidden == 1)
+    let short = PRList.menu(all, limit: 3)
+    #expect(short.sections.map(\.rows.count) == [1, 1, 1] && short.hidden == 2)
     #expect(PRList.menu(PRList.myPRs([pr(4, draft: true)], config: ConfigFields())).sections.isEmpty)
 }

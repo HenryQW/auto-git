@@ -226,6 +226,15 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Question (2026-12-08): Henry asked for an option to show the open PRs in the menu bar menu (mockups A, B, C in `.context/mockups/menu-prs.html`).
 - Choice: A (Henry picked it). A General switch, off by default, puts the open PRs in the menu by section (Ready to merge, Waiting; no drafts), at most 8, then "Open My PRs" or "Show All N in My PRs". Each item uses native menu parts, checked with `--demo-menu` screenshots: the CI mark in its state colour (a non-template image with a hierarchical colour, so the cross of "CI failing" shows), the repo and number as the item's second line (a second `Text` in the button label), and the first reason as the menu badge. The badge is grey: a menu badge has no tone, and the mark already carries the colour. Titles are cut at 50 characters, because a menu does not cut text and would grow to the longest title. Rejected: B (a submenu; each PR needs a hover), C (only the PRs that need the user; a PR you look for may be missing).
 
+## D32: Sections by who acts, the needs-you dot, part weeks
+
+- Question (2026-12-08): Henry asked for the next UI round (mockups in `.context/mockups/next.html`). Items 2, 3 and 7: how My PRs shows who acts, what the menu bar count says, and how Merged shows a week that is not full.
+- Choice: 2A, 3C and 7A (Henry picked them).
+  - 2A: My PRs has the sections Needs you, Ready to merge, Waiting on others and Drafts (PRS-1). A waiting PR goes by its first reason (MRG-3, D29): red or orange is Needs you, blue or grey is Waiting on others. The menu (MNU-3) uses the same order. The top of the list is what the user does next.
+  - 3C: the menu bar keeps the open count (MNU-2), and the icon gets a small orange dot while Needs you has PRs. Orange names the user's move (D26), so this is the one colour in the menu bar. A status item draws a template image in one colour, so the icon with the dot is a non-template image. The dot shows only with the count setting on, so the menu bar does not change for a user who keeps it off.
+  - 7A: the first and the current week of Merged, when the range covers fewer than 7 of their days, are the accent at 40 %, with "Part week, N of 7 days" in the tooltip and VoiceOver (MGD-1). D28 noted the short first week; a short bar no longer reads as a slow week. `--demo-merged-repo <n>` sets the repo filter, so a screenshot can check it (WIN-4).
+- Rejected: 2B (Ready to merge first; ready PRs often need no action when Auto Merge is on), 2C (one Waiting section sorted by tone; the split does not show), 3A (the count of PRs that need the user, in orange; the open count goes), 3B (two counts, "2 · 6"; it needs a second read), 7B (drop the part week at the start; the range then shows up to 6 days fewer than its name).
+
 ## D33: Notifications and row progress
 
 - Question (2026-12-08): Henry asked how Auto Git tells the user about PR changes, and how a row action shows that it runs (mockups 1 and 6 in `.context/mockups/next.html`).

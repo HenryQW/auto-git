@@ -183,7 +183,12 @@ public struct MergedStats: Equatable, Sendable {
     public struct Week: Equatable, Sendable, Identifiable {
         public let start: Date
         public let count: Int
+        /// The days of the week in the range: fewer than 7 for a part week, the first or the current one (D32).
+        public let days: Int
         public var id: Date { start }
+        public var isPart: Bool { days < 7 }
+        /// The tooltip and VoiceOver text of a part week: "Part week, 4 of 7 days"; nil for a full week.
+        public var partText: String? { isPart ? "Part week, \(days) of 7 days" : nil }
     }
 
     public struct Repo: Equatable, Sendable, Identifiable {
@@ -202,7 +207,8 @@ public struct MergedStats: Equatable, Sendable {
     /// The median time from open to merge; nil with no merge.
     public let medianOpen: TimeInterval?
     public let perWeek: Double
-    /// One bucket a week from the week of `from` to the week of `to`; weeks start on the calendar's first weekday.
+    /// One bucket a week from the week of `from` to the week of `to`; weeks start on the calendar's first weekday. A day
+    /// that the range touches counts as a day of its week.
     public let weeks: [Week]
     /// Every repo in the range, whatever the repo filter: by count, then name; the top 5, then one "N more" row.
     public let repos: [Repo]
@@ -230,8 +236,13 @@ public struct MergedStats: Equatable, Sendable {
         var weeks: [Week] = []
         var start = calendar.dateInterval(of: .weekOfYear, for: from)?.start ?? from
         while start <= to {
-            weeks.append(Week(start: start, count: counts[start] ?? 0))
-            guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: start), next > start else { break }
+            guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: start), next > start else {
+                weeks.append(Week(start: start, count: counts[start] ?? 0, days: 7))
+                break
+            }
+            let first = calendar.startOfDay(for: max(start, from)), last = calendar.startOfDay(for: min(next.addingTimeInterval(-1), to))
+            let days = (calendar.dateComponents([.day], from: first, to: last).day ?? 6) + 1
+            weeks.append(Week(start: start, count: counts[start] ?? 0, days: days))
             start = next
         }
         self.weeks = weeks

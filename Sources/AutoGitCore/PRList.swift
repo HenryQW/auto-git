@@ -201,10 +201,11 @@ public struct PRSection: Identifiable, Equatable, Sendable {
 
 /// The mapping from each data source to the sections of the shared list.
 public enum PRList {
-    /// My PRs: Ready to merge, Waiting, Drafts, from the merge rules. The mark is CI; a waiting row's reasons are every
-    /// blocking condition (MRG-3). Linear keys show only with a workspace (PRS-4).
+    /// My PRs by who acts (PRS-1, D32): Needs you (the first reason is red or orange), Ready to merge, Waiting on others
+    /// (the first reason is blue or grey), Drafts, from the merge rules. The mark is CI; a waiting row's reasons are every
+    /// blocking condition, the one to act on first first (MRG-3). Linear keys show only with a workspace (PRS-4).
     public static func myPRs(_ prs: [PullRequest], config c: ConfigFields) -> [PRSection] {
-        var ready: [PRRow] = [], waiting: [PRRow] = [], drafts: [PRRow] = []
+        var needsYou: [PRRow] = [], ready: [PRRow] = [], waiting: [PRRow] = [], drafts: [PRRow] = []
         for pr in prs {
             let blocks = MergeRules.blocks(pr, settings: c.merge)
             let row = PRRow(id: pr.url.absoluteString, mark: .ci(pr.ci), title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · into \(pr.base)",
@@ -214,26 +215,34 @@ public enum PRList {
             switch blocks.first {
             case nil: ready.append(row)
             case .draft?: drafts.append(row)
-            default: waiting.append(row)
+            default:
+                if let tone = row.reasons.first?.tone, tone == .failed || tone == .needsUser { needsYou.append(row) } else { waiting.append(row) }
             }
         }
         return [
+            PRSection(id: "needs-you", title: "Needs you", count: needsYou.count, rows: needsYou),
             PRSection(id: "ready", title: "Ready to merge", count: ready.count, rows: ready),
-            PRSection(id: "waiting", title: "Waiting", count: waiting.count, rows: waiting),
+            PRSection(id: "waiting", title: "Waiting on others", count: waiting.count, rows: waiting),
             PRSection(id: "drafts", title: "Drafts", count: drafts.count, rows: drafts),
         ].filter { !$0.rows.isEmpty }
     }
 
-    /// The open PRs in the menu bar menu (MNU-3): Ready to merge, then Waiting, no drafts, at most `limit` rows in all.
-    /// `hidden` counts the open PRs, drafts included, that the menu leaves out, so "Show All" names the full count.
+    /// The open PRs in the menu bar menu (MNU-3): Needs you, Ready to merge, then Waiting on others, no drafts, at most
+    /// `limit` rows in all. `hidden` counts the open PRs, drafts included, that the menu leaves out, so "Show All" names
+    /// the full count.
     public static func menu(_ sections: [PRSection], limit: Int = 8) -> (sections: [PRSection], hidden: Int) {
         var left = limit, shown: [PRSection] = []
-        for var s in sections where s.id == "ready" || s.id == "waiting" {
+        for var s in sections where ["needs-you", "ready", "waiting"].contains(s.id) {
             s.rows = Array(s.rows.prefix(left))
             left -= s.rows.count
             if !s.rows.isEmpty { shown.append(s) }
         }
         return (shown, sections.map(\.rows.count).reduce(0, +) - shown.map(\.rows.count).reduce(0, +))
+    }
+
+    /// The number of open PRs in Needs you, for the dot on the menu bar icon (MNU-2).
+    public static func needsYouCount(_ prs: [PullRequest], config c: ConfigFields) -> Int {
+        myPRs(prs, config: c).first { $0.id == "needs-you" }?.rows.count ?? 0
     }
 
     /// Dry Run: Would merge, Would approve, Skipped (folded), Errors. A function that is off says so once in its

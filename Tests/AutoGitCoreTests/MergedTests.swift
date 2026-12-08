@@ -90,6 +90,15 @@ private func reply(issueCount: Int, numbers: Range<Int>, next: String?) -> Data 
     // From the Monday of the first day's week to this Monday; empty weeks are 0.
     #expect(s.weeks.map(\.start) == (0...4).map { t0.addingTimeInterval(Double($0 - 4) * 7 * day - 10 * 3600) })
     #expect(s.weeks.map(\.count) == [0, 1, 2, 6, 1])
+    // The range starts on a Monday, so the first week is full; it ends at 10:00 on a Monday, so the current week has 1 day.
+    #expect(s.weeks.map(\.days) == [7, 7, 7, 7, 1] && s.weeks.map(\.isPart) == [false, false, false, false, true])
+    // A range that starts on a Thursday: the first week has Thursday to Sunday.
+    let thursday = MergedStats(prs, from: from.addingTimeInterval(3 * day), to: t0, repo: nil, calendar: calendar)
+    #expect(thursday.weeks.map(\.days) == [4, 7, 7, 7, 1])
+    #expect(thursday.weeks.map(\.partText) == ["Part week, 4 of 7 days", nil, nil, nil, "Part week, 1 of 7 days"])
+    // A range that ends on a Sunday evening: the current week is full.
+    let sunday = MergedStats(prs, from: from, to: t0.addingTimeInterval(-11 * 3600), repo: nil, calendar: calendar)
+    #expect(sunday.weeks.map(\.days) == [7, 7, 7, 7])
     // By count, then name; the top 5, then one row for the rest.
     #expect(s.repos.map(\.label) == ["acme/api", "acme/web", "acme/auth", "acme/billing", "acme/docs", "2 more"])
     #expect(s.repos.map(\.count) == [3, 2, 1, 1, 1, 2])

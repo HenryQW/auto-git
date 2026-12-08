@@ -14,6 +14,11 @@ enum Notifier {
     /// The General switch "Notify about changes": on until the user turns it off.
     static var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
+    /// Takes the clicks at launch, so a notice from an earlier run opens My PRs too.
+    static func start() {
+        if canPost { UNUserNotificationCenter.current().delegate = clicks }
+    }
+
     /// Asks for authorization at the first notice; macOS asks the user one time and then keeps the answer.
     static func post(_ notice: Notice?) {
         guard let notice, isOn, canPost else { return }

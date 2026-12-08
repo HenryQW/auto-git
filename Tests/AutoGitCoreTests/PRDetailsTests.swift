@@ -3,10 +3,10 @@ import Testing
 @testable import AutoGitCore
 
 private func reply(contexts: String = "[]", reviews: String = "[]", requests: String = "[]",
-                   threads: String = "[]") -> Data {
+                   threads: String = "[]", total: Int? = nil) -> Data {
     Data("""
     {"data": {"repository": {"pullRequest": {
-      "commits": {"nodes": [{"commit": {"oid": "abc123", "statusCheckRollup": {"contexts": {"nodes": \(contexts)}}}}]},
+      "commits": {"nodes": [{"commit": {"oid": "abc123", "statusCheckRollup": {"contexts": {"totalCount": \(total.map(String.init) ?? "null"), "nodes": \(contexts)}}}}]},
       "latestReviews": {"nodes": \(reviews)},
       "reviewRequests": {"nodes": \(requests)},
       "reviewThreads": {"nodes": \(threads)}}}}}
@@ -80,4 +80,11 @@ private func reply(contexts: String = "[]", reviews: String = "[]", requests: St
     cache.set(.failed("gh exited"), url, head: "b")
     #expect(cache.needsFetch(url, head: "b", now: t0))
     #expect(cache.entry(url, head: "a") == nil)
+}
+
+@Test func anEmptyCheckURLAndChecksPastTheFirstHundredDoNotBreakTheDetails() throws {
+    let contexts = #"[{"__typename":"StatusContext","context":"ci/x","state":"FAILURE","targetUrl":""}]"#
+    let d = try PRDetails.parse(reply(contexts: contexts, total: 130))
+    #expect(d.failed == [PRDetails.Check(name: "ci/x", url: nil)])
+    #expect(d.unseenChecks == 129)
 }

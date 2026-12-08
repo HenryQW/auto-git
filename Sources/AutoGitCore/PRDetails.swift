@@ -46,6 +46,8 @@ public struct PRDetails: Equatable, Sendable {
     /// The latest review of each reviewer, then the requested reviewers (PENDING).
     public var reviews: [Review]
     public var unresolvedThreads: Int
+    /// Checks after the first 100, which the query does not list.
+    public var unseenChecks = 0
 
     public init(headOid: String = "", failed: [Check] = [], running: [Check] = [], passed: Int = 0, reviews: [Review] = [],
                 unresolvedThreads: Int = 0) {
@@ -62,7 +64,7 @@ public struct PRDetails: Equatable, Sendable {
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) {
         pullRequest(number: $number) {
-          commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { nodes {
+          commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { totalCount nodes {
             __typename
             ... on CheckRun { name status conclusion detailsUrl }
             ... on StatusContext { context state targetUrl }
@@ -93,12 +95,16 @@ public struct PRDetails: Equatable, Sendable {
             let name: String?
             let status: String?
             let conclusion: String?
-            let detailsUrl: URL?
+            let detailsUrl: String?
             let context: String?
             let state: String?
-            let targetUrl: URL?
+            let targetUrl: String?
         }
-        struct Rollup: Decodable { let contexts: Nodes<Context> }
+        struct Contexts: Decodable {
+            let totalCount: Int?
+            let nodes: [Context]
+        }
+        struct Rollup: Decodable { let contexts: Contexts }
         struct Commit: Decodable {
             struct Inner: Decodable {
                 let oid: String
@@ -136,9 +142,11 @@ public struct PRDetails: Equatable, Sendable {
         var d = PRDetails(unresolvedThreads: pr.reviewThreads.nodes.filter { !$0.isResolved }.count)
         if let commit = pr.commits.nodes.last?.commit {
             d.headOid = commit.oid
-            for c in commit.statusCheckRollup?.contexts.nodes ?? [] {
+            let contexts = commit.statusCheckRollup?.contexts
+            d.unseenChecks = max(0, (contexts?.totalCount ?? 0) - (contexts?.nodes.count ?? 0))
+            for c in contexts?.nodes ?? [] {
                 if c.__typename == "CheckRun", let name = c.name {
-                    let check = Check(name: name, url: c.detailsUrl)
+                    let check = Check(name: name, url: c.detailsUrl.flatMap { URL(string: $0) })
                     if c.status != "COMPLETED" {
                         d.running.append(check)
                     } else if failedConclusions.contains(c.conclusion ?? "") {
@@ -147,7 +155,7 @@ public struct PRDetails: Equatable, Sendable {
                         d.passed += 1
                     }
                 } else if c.__typename == "StatusContext", let name = c.context {
-                    let check = Check(name: name, url: c.targetUrl)
+                    let check = Check(name: name, url: c.targetUrl.flatMap { URL(string: $0) })
                     switch c.state {
                     case "FAILURE", "ERROR": d.failed.append(check)
                     case "PENDING", "EXPECTED": d.running.append(check)

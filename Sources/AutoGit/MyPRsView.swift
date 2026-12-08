@@ -94,17 +94,29 @@ final class PRsModel {
         await refresh()
     }
 
+    /// The last merge state that is not UNKNOWN of each open PR, so a notice does not report a conflict again (NTF-1).
+    @ObservationIgnored private(set) var knownMergeStates: [URL: String] = [:]
+
+    /// The open PRs as a notice compares them: with their last known merge state.
+    var noticeBase: [PullRequest] { Notice.steady(prs, known: knownMergeStates) }
+
     /// The details of the PRs whose rows opened (PRS-9).
     private(set) var details = PRDetailsCache()
 
     /// Fetches a PR's details when its row opens: not while a fetch runs, and not when the details of its head commit
     /// are less than 60 s old.
-    func loadDetails(_ pr: PullRequest) async {
+    func loadDetails(_ pr: PullRequest) {
         guard details.needsFetch(pr.url, head: pr.headOid, now: Date()) else { return }
         details.set(.loading, pr.url, head: pr.headOid)
-        switch await GitHub.details(pr) {
-        case .success(let d): details.set(.loaded(d, at: Date()), pr.url, head: pr.headOid)
-        case .failure(let e): details.set(.failed(e.text), pr.url, head: pr.headOid)
+        // The model owns the fetch, so closing the row does not cancel the gh call halfway; the result is kept only
+        // while the entry still waits for this head commit.
+        Task {
+            let result = await GitHub.details(pr)
+            guard case .loading? = details.entry(pr.url, head: pr.headOid) else { return }
+            switch result {
+            case .success(let d): details.set(.loaded(d, at: Date()), pr.url, head: pr.headOid)
+            case .failure(let e): details.set(.failed(e.text), pr.url, head: pr.headOid)
+            }
         }
     }
 
@@ -130,7 +142,8 @@ final class PRsModel {
         if let state = f.state { github = state }
         if let snap = f.snapshot {
             let now = Date()
-            if notify { Notifier.post(Notice.summary(before: prs, after: snap.prs)) }
+            if notify { Notifier.post(Notice.summary(before: noticeBase, after: snap.prs)) }
+            knownMergeStates = Notice.known(snap.prs, previous: knownMergeStates)
             prs = snap.prs
             bodies = snap.bodies
             updated = now

@@ -250,3 +250,13 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Question (2026-12-08): how does a My PRs row show which checks fail, who reviews, and the open threads (mockups 4A, 4B, 4C in `.context/mockups/next.html`)?
 - Choice: 4A (Henry picked it). Space or Show Details opens the selected row in place: a panel below the row inside the list, so the window does not resize and it works at 600 pt (PRS-9). It shows each failed or running check (a click opens its page) and the count of passed ones, each reviewer and their state, the unresolved threads and the Linear keys. Rejected: 4B (a 200 pt pane on the right; at 600 pt the titles get short), 4C (a popover; it hides the rows under it and closes on the next click).
 - Data: one `gh api graphql` call for that PR only, when its row opens. The pass and the refresh do not ask the check list, because D19 measured it as most of the bytes; the user opens few rows, so a small call for each opened PR costs less. The app keeps the details by PR URL and head commit, and opening again fetches again after 60 s, the same age at which opening My PRs refreshes (PRS-3). A requested reviewer replaces their earlier review, because GitHub asks them again.
+
+## D35: Review fixes for D32 to D34
+
+- Question (2026-12-08): an independent review (Fable 5.2) of the three parallel slices found one P1 and five P2 bugs; the main session checked each in the code.
+- Choice (fixed, with tests where the core holds the rule):
+  - A PR in conflict read UNKNOWN after each push to its base and DIRTY again on the next fetch, so each push posted "merge conflicts" again. Notices compare with the last merge state that is not UNKNOWN (`Notice.steady`, `Notice.known`).
+  - The notice click handler was set only when a notice was posted, so a click on a notice from an earlier run did nothing. It is set at launch.
+  - A pass that fails with the same error as the pass before (offline after a wake) posts no notice again.
+  - The details query asks `totalCount`; more than 100 checks shows "N more on GitHub". Check URLs decode as text, so an empty URL is no link and not a parse error.
+  - The details fetch runs in a task that the model owns and keeps its result only while the entry still waits for that head commit, so a closed row or a new commit cannot leave a spinner or a false gh error.

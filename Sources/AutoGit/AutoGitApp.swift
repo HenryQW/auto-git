@@ -78,6 +78,8 @@ final class AppModel {
     var intervalMinutes = 10
     var now = Date()
     @ObservationIgnored private let store = SharedStore()
+    /// The error of the last live pass, so the same failure posts one notice (NTF-1).
+    @ObservationIgnored private var lastPassError: String?
     let dryRun: DryRunModel
     let prs: PRsModel
     let activity: ActivityModel
@@ -87,6 +89,7 @@ final class AppModel {
 
     init() {
         AppDelegate.settings = settings
+        Notifier.start()
         activity = ActivityModel(store: store)
         dryRun = DryRunModel(store: store, activity: activity)
         prs = PRsModel(store: store)
@@ -174,7 +177,10 @@ final class AppModel {
         let error = await actions(passID: passID, started: started, change: &change)
         store.write { try $0.finishPass(passID, at: Date(), error: error) }
         // One notice for the fetch and the actions of the pass (NTF-1).
-        Notifier.post(Notice.summary(before: change.before, after: change.after, done: change.done, error: error))
+        // The same error as the pass before (offline, after a wake) is not news again.
+        Notifier.post(Notice.summary(before: change.before, after: change.after, done: change.done,
+                                     error: error == lastPassError ? nil : error))
+        lastPassError = error
         refreshSummary()
         // Once a pass, not once an action: a reload reads up to 100 passes on the main thread.
         activity.reloadIfShown()
@@ -190,7 +196,7 @@ final class AppModel {
             return configError
         }
         let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: false), bodies: prs.bodies)
-        change.before = prs.prs
+        change.before = prs.noticeBase
         prs.apply(f, config: config, notify: false)
         change.after = f.snapshot?.prs ?? change.before
         guard let snap = f.snapshot, let gh = f.gh else {

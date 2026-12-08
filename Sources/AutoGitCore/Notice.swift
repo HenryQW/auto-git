@@ -32,6 +32,24 @@ public struct Notice: Equatable, Sendable {
         }
     }
 
+    /// `prs` with each UNKNOWN merge state replaced by the last known one. GitHub computes the merge state lazily, so a PR
+    /// in conflict reads UNKNOWN for one fetch after each push to its base, then DIRTY again: without this, each base
+    /// push would report the same conflict again.
+    public static func steady(_ prs: [PullRequest], known: [URL: String]) -> [PullRequest] {
+        prs.map { pr in
+            var pr = pr
+            if pr.mergeStateStatus == "UNKNOWN", let k = known[pr.url] { pr.mergeStateStatus = k }
+            return pr
+        }
+    }
+
+    /// The last merge state that is not UNKNOWN of each PR, for `steady`.
+    public static func known(_ prs: [PullRequest], previous: [URL: String]) -> [URL: String] {
+        var k = previous.filter { url, _ in prs.contains { $0.url == url } }
+        for pr in prs where pr.mergeStateStatus != "UNKNOWN" { k[pr.url] = pr.mergeStateStatus }
+        return k
+    }
+
     /// The summary of the user's open PRs `before` and `after` a fetch, and of what a pass did; nil when nothing changed.
     /// A change counts when a PR that was open before and is not a draft now has CI that became failing, a merge state that
     /// became DIRTY, or a review decision that became CHANGES_REQUESTED or APPROVED; a PR that Auto Git merged counts too.

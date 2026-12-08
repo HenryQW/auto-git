@@ -23,7 +23,7 @@ struct PRDetailsView: View {
             .accessibilityLabel("Details of \(row.title)")
             // Each opening asks again; the model skips the fetch while the details of this commit are fresh.
             .task(id: pr.map { $0.url.absoluteString + " " + $0.headOid }) {
-                if let pr { await model.loadDetails(pr) }
+                if let pr { model.loadDetails(pr) }
             }
     }
 
@@ -91,6 +91,9 @@ struct PRDetailsView: View {
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(d.passed) passed")
+                }
+                if d.unseenChecks > 0 {
+                    Text("\(d.unseenChecks) more on GitHub").foregroundStyle(.secondary)
                 }
             }
         }

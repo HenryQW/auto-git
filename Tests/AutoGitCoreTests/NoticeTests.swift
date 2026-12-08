@@ -47,3 +47,16 @@ private func pr(_ n: Int, rollup: String? = "SUCCESS", review: String? = "REVIEW
     #expect(Notice.summary(before: [], after: [], done: done, error: "gh: HTTP 502")
         == Notice(title: "Pass failed", body: "gh: HTTP 502"))
 }
+
+@Test func aConflictThatGoesUnknownAndBackIsNotNewsAgain() {
+    var dirty = mergeablePR(); dirty.mergeStateStatus = "DIRTY"
+    var unknown = dirty; unknown.mergeStateStatus = "UNKNOWN"
+    let known = Notice.known([dirty], previous: [:])
+    // Without the known state, UNKNOWN then DIRTY reads as a new conflict.
+    #expect(Notice.summary(before: [unknown], after: [dirty]) != nil)
+    #expect(Notice.summary(before: Notice.steady([unknown], known: Notice.known([unknown], previous: known)), after: [dirty]) == nil)
+    // A conflict after CLEAN is news, also through UNKNOWN.
+    var clean = dirty; clean.mergeStateStatus = "CLEAN"
+    let k2 = Notice.known([unknown], previous: Notice.known([clean], previous: [:]))
+    #expect(Notice.summary(before: Notice.steady([unknown], known: k2), after: [dirty])?.body == "1 merge conflicts")
+}

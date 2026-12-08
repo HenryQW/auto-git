@@ -2,20 +2,7 @@ import Foundation
 import Testing
 @testable import AutoGitCore
 
-private let ok = Check("CheckRun", status: "COMPLETED", conclusion: "SUCCESS")
-private let skipped = Check("CheckRun", status: "COMPLETED", conclusion: "SKIPPED")
-private let statusOK = Check("StatusContext", state: "SUCCESS")
-private let running = Check("CheckRun", status: "IN_PROGRESS")
-private let failed = Check("CheckRun", status: "COMPLETED", conclusion: "FAILURE")
-private let statusPending = Check("StatusContext", state: "PENDING")
-
 @Test func ciGreenRules() {
-    #expect(CI.green([ok, skipped, statusOK], allowWithoutChecks: false))
-    #expect(!CI.green([ok, running], allowWithoutChecks: false))
-    #expect(!CI.green([ok, failed], allowWithoutChecks: false))
-    #expect(!CI.green([ok, statusPending], allowWithoutChecks: false))
-    #expect(!CI.green([], allowWithoutChecks: false))
-    #expect(CI.green([], allowWithoutChecks: true))
     #expect(CI.green(rollup: "SUCCESS", allowWithoutChecks: false))
     #expect(!CI.green(rollup: "PENDING", allowWithoutChecks: true))
     #expect(!CI.green(rollup: nil, allowWithoutChecks: false))
@@ -26,9 +13,9 @@ private let statusPending = Check("StatusContext", state: "PENDING")
 // MARK: Approve
 
 private func candidate(isDraft: Bool = false, base: String = "dev", reviews: [ApproveCandidate.Review] = [],
-                       checks: [Check] = [ok, skipped, statusOK]) -> ApproveCandidate {
+                       rollup: String? = "SUCCESS") -> ApproveCandidate {
     ApproveCandidate(number: 1, url: URL(string: "https://github.com/o/r/pull/1")!, repo: "o/r", author: "alice",
-                     isDraft: isDraft, base: base, latestReviews: reviews, checks: checks)
+                     isDraft: isDraft, base: base, latestReviews: reviews, rollupState: rollup)
 }
 
 private var approveSettings: ApproveSettings {
@@ -46,17 +33,17 @@ private var approveSettings: ApproveSettings {
     #expect(ApproveRules.decide(candidate(base: "master"), me: "me", settings: approveSettings) == "base master excluded")
     let mine = [ApproveCandidate.Review(login: "Me", state: "APPROVED")]
     #expect(ApproveRules.decide(candidate(reviews: mine), me: "me", settings: approveSettings) == "already approved")
-    #expect(ApproveRules.decide(candidate(checks: [failed]), me: "me", settings: approveSettings) == "CI not green yet")
-    #expect(ApproveRules.decide(candidate(checks: []), me: "me", settings: approveSettings) == "CI not green yet")
+    #expect(ApproveRules.decide(candidate(rollup: "PENDING"), me: "me", settings: approveSettings) == "CI not green yet")
+    #expect(ApproveRules.decide(candidate(rollup: nil), me: "me", settings: approveSettings) == "CI not green yet")
 }
 
 @Test func approveSettingsRelaxRules() {
     var s = approveSettings
     s.skipDrafts = false
     s.approveWithoutChecks = true
-    #expect(ApproveRules.decide(candidate(isDraft: true, checks: []), me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(candidate(isDraft: true, rollup: nil), me: "me", settings: s) == nil)
     s.requireCIGreen = false
-    #expect(ApproveRules.decide(candidate(checks: [failed]), me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(candidate(rollup: "FAILURE"), me: "me", settings: s) == nil)
     let dismissed = [ApproveCandidate.Review(login: "me", state: "DISMISSED")]
     #expect(ApproveRules.decide(candidate(reviews: dismissed), me: "me", settings: approveSettings) == nil)
 }

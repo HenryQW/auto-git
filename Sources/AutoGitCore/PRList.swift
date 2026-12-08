@@ -177,7 +177,7 @@ public enum PRList {
                                    subtitle: subtitle, time: .age(pr.updatedAt), issues: issues(pr.linearKeys, workspace: c.linearWorkspace),
                                    url: pr.url))
             case .approve(let pr):
-                let ci = pr.checks.isEmpty ? "no checks" : CI.green(pr.checks, allowWithoutChecks: false) ? "CI green" : "CI not green"
+                let ci = pr.rollupState == nil ? "no checks" : CI.green(rollup: pr.rollupState, allowWithoutChecks: false) ? "CI green" : "CI not green"
                 approve.append(PRRow(id: "approve \(pr.url)", mark: c.approve.enabled ? .wouldApprove : .wouldApproveOff,
                                      title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · \(pr.author) · \(ci)",
                                      time: pr.updatedAt.map(RowTime.age), url: pr.url))

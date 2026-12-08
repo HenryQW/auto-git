@@ -51,6 +51,6 @@ The number of distinct reviewers whose latest review is an approval.
 A Linear issue identifier such as `ABC-3226`, found in a PR's title, branch or body.
 
 **CI state**:
-Passing, failing, pending or none, from GitHub's check rollup; the approve function reads each check (SUCCESS, SKIPPED and NEUTRAL are green).
+Passing, failing, pending or none, from GitHub's check rollup state; both functions read it (SUCCESS counts SKIPPED and NEUTRAL checks as green).
 
 Rules: one term per concept; the UI, the code and the docs use the same word; add a term when a new concept appears, in the same commit.

@@ -49,7 +49,7 @@ Rules:
 - **PRS-1** (user) My PRs lists the user's open PRs in the sections Ready to merge, Waiting and Drafts (from the merge rules), newest update first in each. A row shows the CI mark, the title, the repo and number, the base branch, the first blocking condition (MRG-3), the age and the approvals; a draft has a grey title and no approvals mark.
 - **PRS-2** (user) Rows of the shared list (LST-2). The CI mark: a green dot passing, a red cross failing, a blue dotted ring running, a grey ring no checks.
 - **PRS-4** (user) Each row shows up to 3 Linear keys under its age as grey marks that open `https://linear.app/<linear_workspace>/issue/<KEY>`; with no workspace (the default) no keys show. Keys come from the title, then the head branch (case-insensitive), then the body; no duplicates; matches in non-Linear URLs and denied prefixes (UTF, SHA, ISO and similar) do not count; a non-empty `linear_team_keys` limits the teams.
-- **PRS-3** (user) Refresh button (Command-R), auto refresh every 5 minutes, "Updated <time>" in the subtitle, `gh` errors in plain text.
+- **PRS-3** (user) Refresh button (Command-R), "Updated <time>" in the subtitle, `gh` errors in plain text. Auto refresh runs when the last fetch (a refresh or a pass) is 5 minutes old, or after a saved setting changes. Opening My PRs refreshes when the data is more than 1 minute old or the last fetch failed.
 - **PRS-5** At launch My PRs shows the open PRs and the time of their last save from the record (table `pull_requests`, D12) until the first refresh. Each successful fetch saves the open PRs: a stored PR that is no longer open becomes `left`, and a PR that the app merged becomes `merged`. Each change of state, CI, approvals, merge state, draft or head commit of a stored PR adds one `pr_events` row; the first sight of a PR adds none.
 
 ## GH: GitHub account
@@ -57,6 +57,7 @@ Rules:
 - **GH-1** (user) The My PRs toolbar shows the signed-in GitHub account (round avatar, login); the menu shows the login as its first line. Source: `gh api user`, refreshed with the PR list.
 - **GH-2** (user) gh not found (Homebrew paths, then PATH), gh not signed in (`gh auth status` non-zero) and other gh errors show as a native empty state in My PRs and a warning line in the menu; the fix command is selectable text with a Copy button.
 - **GH-3** (user) Start and Run Now are off while gh is not found or not signed in.
+- **GH-4** One GraphQL call per pass or refresh (D19). PR bodies (for Linear keys, PRS-4) are asked in that call only at the first fetch after launch, in Dry Run and in `AutoGit --dry-run`. Other fetches ask bodies only for new or edited PRs (`lastEditedAt`), with one extra call then. Teammates' CI is the check rollup state.
 
 ## WIN: Auto Git window
 

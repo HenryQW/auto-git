@@ -43,7 +43,7 @@ private let day: TimeInterval = 86_400
 
 private func candidate(_ number: Int) -> ApproveCandidate {
     ApproveCandidate(number: number, url: URL(string: "https://github.com/acme/api/pull/\(number)")!, repo: "acme/api",
-                     author: "alice", isDraft: false, base: "dev", latestReviews: [], checks: [], title: "Add audit log export")
+                     author: "alice", isDraft: false, base: "dev", latestReviews: [], rollupState: nil, title: "Add audit log export")
 }
 
 private let skip = Pass.Action.skip(url: URL(string: "https://github.com/acme/web/pull/9")!, who: "bob", reason: "draft",

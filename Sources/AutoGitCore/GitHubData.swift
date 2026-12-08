@@ -49,8 +49,23 @@ public struct PullRequest: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A PR body, cached between fetches (D19).
+public struct PRBody: Equatable, Sendable {
+    /// GitHub's `lastEditedAt`; nil when the PR was never edited.
+    public let edited: Date?
+    public let text: String
+
+    public init(edited: Date?, text: String) {
+        self.edited = edited
+        self.text = text
+    }
+}
+
 /// One GraphQL call that feeds My PRs, the merge function and, when asked, the approve function.
 public enum GitHubData {
+    /// PR bodies by PR node id.
+    public typealias Bodies = [String: PRBody]
+
     /// The search for teammates' PRs: open, not archived, in the owners' orgs, by any of the authors.
     public static func approveSearch(_ s: ApproveSettings) -> String {
         (["is:pr", "is:open", "archived:false"] + s.owners.map { "org:\($0)" } + s.authors.map { "author:\($0)" })
@@ -59,16 +74,15 @@ public enum GitHubData {
 
     /// `gh api graphql -f query=<this> [-f q=<approveSearch>]`. `states: OPEN` leaves out closed and merged PRs.
     /// `viewer.pullRequests` answers in about 1.2 s, the search API in about 2 s (measured 2026-12-07), so My PRs
-    /// asks without the approve search.
+    /// asks without the approve search. Bodies are most of the bytes, so they come only `withBodies` (D19).
     /// shortcut: first 100 PRs of each list; page through if a list grows past that.
-    public static func query(withApprove: Bool) -> String {
+    public static func query(withApprove: Bool, withBodies: Bool) -> String {
         let approve = withApprove ? """
           search(query: $q, type: ISSUE, first: 100) {
             nodes { ... on PullRequest {
               number title url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
               latestReviews(first: 100) { nodes { author { login } state } }
-              commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
-                __typename ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } }
+              commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
             } }
           }
         """ : ""
@@ -78,7 +92,8 @@ public enum GitHubData {
             login avatarUrl
             pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
               nodes {
-                number title url isDraft baseRefName headRefName headRefOid body updatedAt reviewDecision mergeStateStatus
+                id lastEditedAt\(withBodies ? " body" : "")
+                number title url isDraft baseRefName headRefName headRefOid updatedAt reviewDecision mergeStateStatus
                 repository { nameWithOwner isArchived viewerDefaultMergeMethod }
                 labels(first: 20) { nodes { name } }
                 reviewThreads(first: 100) { nodes { isResolved } }
@@ -92,15 +107,25 @@ public enum GitHubData {
         """
     }
 
+    /// `gh api graphql -f query=<this> -f ids[]=<id> ...`: the bodies of the PRs in `Snapshot.missingBodies`.
+    public static let bodyQuery = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id lastEditedAt body } } }"
+
     public struct Snapshot: Equatable, Sendable {
         public let user: GitHubUser
         public let prs: [PullRequest]
         public let approveCandidates: [ApproveCandidate]
+        /// The bodies of the listed PRs, the cache for the next fetch.
+        public let bodies: Bodies
+        /// Node ids of the listed PRs with no body; their Linear keys come from the title and branch only.
+        public let missingBodies: [String]
 
-        public init(user: GitHubUser, prs: [PullRequest], approveCandidates: [ApproveCandidate]) {
+        public init(user: GitHubUser, prs: [PullRequest], approveCandidates: [ApproveCandidate], bodies: Bodies = [:],
+                    missingBodies: [String] = []) {
             self.user = user
             self.prs = prs
             self.approveCandidates = approveCandidates
+            self.bodies = bodies
+            self.missingBodies = missingBodies
         }
     }
 
@@ -108,7 +133,13 @@ public enum GitHubData {
         public let errorDescription: String?
     }
 
-    struct Response: Decodable {
+    struct Reply<D: Decodable>: Decodable {
+        struct GraphQLError: Decodable { let message: String }
+        let data: D?
+        let errors: [GraphQLError]?
+    }
+
+    enum Response {
         struct Nodes<T: Decodable>: Decodable { let nodes: [T] }
         struct Login: Decodable { let login: String }
         struct Review: Decodable {
@@ -123,12 +154,13 @@ public enum GitHubData {
             let viewerDefaultMergeMethod: String?
         }
         struct RollupState: Decodable { let state: String }
-        struct RollupContexts: Decodable { let contexts: Nodes<Check> }
-        struct Commit<R: Decodable>: Decodable {
-            struct Inner: Decodable { let statusCheckRollup: R? }
+        struct Commit: Decodable {
+            struct Inner: Decodable { let statusCheckRollup: RollupState? }
             let commit: Inner
         }
         struct Mine: Decodable {
+            let id: String
+            let lastEditedAt: Date?
             let number: Int
             let title: String
             let url: URL
@@ -144,7 +176,7 @@ public enum GitHubData {
             let labels: Nodes<Label>
             let reviewThreads: Nodes<Thread>
             let latestReviews: Nodes<Review>
-            let commits: Nodes<Commit<RollupState>>
+            let commits: Nodes<Commit>
         }
         /// A search hit; empty for a hit that is not a PR, so every field is optional.
         struct Theirs: Decodable {
@@ -157,7 +189,7 @@ public enum GitHubData {
             let author: Login?
             let repository: Repo?
             let latestReviews: Nodes<Review>?
-            let commits: Nodes<Commit<RollupContexts>>?
+            let commits: Nodes<Commit>?
         }
         struct Viewer: Decodable {
             let login: String
@@ -168,28 +200,48 @@ public enum GitHubData {
             let viewer: Viewer
             let search: Nodes<Theirs>?
         }
-        struct GraphQLError: Decodable { let message: String }
-        let data: DataField?
-        let errors: [GraphQLError]?
+        struct Body: Decodable {
+            let id: String
+            let lastEditedAt: Date?
+            let body: String
+        }
     }
 
-    /// Parses the response. My PRs: repos that are not archived, newest update first.
-    public static func parse(_ json: Data, teamKeys: [String] = []) throws -> Snapshot {
+    /// The `data` of a GraphQL reply. GraphQL errors throw.
+    static func payload<D: Decodable>(_ json: Data) throws -> D {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let r = try decoder.decode(Response.self, from: json)
+        let r = try decoder.decode(Reply<D>.self, from: json)
         if let errors = r.errors, !errors.isEmpty {
             throw QueryError(errorDescription: errors.map(\.message).joined(separator: "\n"))
         }
         guard let data = r.data else { throw QueryError(errorDescription: "GitHub returned no data.") }
+        return data
+    }
+
+    /// Parses the reply to `bodyQuery`. A PR that no longer exists comes back as null and is left out.
+    public static func parseBodies(_ json: Data) throws -> Bodies {
+        let d: Response.Nodes<Response.Body?> = try payload(json)
+        return Dictionary(d.nodes.compactMap { $0.map { ($0.id, PRBody(edited: $0.lastEditedAt, text: $0.body)) } },
+                          uniquingKeysWith: { $1 })
+    }
+
+    /// Parses the response. My PRs: repos that are not archived, newest update first. A PR's body is the one in the
+    /// response, else the one in `bodies` when the PR was not edited since, else missing.
+    public static func parse(_ json: Data, teamKeys: [String] = [], bodies: Bodies = [:]) throws -> Snapshot {
+        let data: Response.DataField = try payload(json)
         let v = data.viewer
+        var known: Bodies = [:], missing: [String] = []
         let prs = v.pullRequests.nodes.filter { $0.repository.isArchived != true }.map { n in
             let approvers = Set(n.latestReviews.nodes.filter { $0.state == "APPROVED" }.compactMap { $0.author?.login.lowercased() })
+            let body = n.body.map { PRBody(edited: n.lastEditedAt, text: $0) }
+                ?? bodies[n.id].flatMap { $0.edited == n.lastEditedAt ? $0 : nil }
+            if let body { known[n.id] = body } else { missing.append(n.id) }
             return PullRequest(repo: n.repository.nameWithOwner, number: n.number, title: n.title, url: n.url,
                                base: n.baseRefName, isDraft: n.isDraft, updatedAt: n.updatedAt,
                                reviewDecision: n.reviewDecision, approvals: approvers.count,
                                rollupState: n.commits.nodes.last?.commit.statusCheckRollup?.state,
-                               linearKeys: LinearKeys.extract(title: n.title, branch: n.headRefName, body: n.body ?? "",
+                               linearKeys: LinearKeys.extract(title: n.title, branch: n.headRefName, body: body?.text ?? "",
                                                               teamKeys: teamKeys),
                                headOid: n.headRefOid, mergeStateStatus: n.mergeStateStatus,
                                unresolvedThreads: n.reviewThreads.nodes.filter { !$0.isResolved }.count,
@@ -203,10 +255,11 @@ public enum GitHubData {
             return ApproveCandidate(
                 number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
                 latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },
-                checks: n.commits?.nodes.last?.commit.statusCheckRollup?.contexts.nodes ?? [],
+                rollupState: n.commits?.nodes.last?.commit.statusCheckRollup?.state,
                 title: n.title ?? "", updatedAt: n.updatedAt)
         }
-        return Snapshot(user: GitHubUser(login: v.login, avatarURL: v.avatarUrl), prs: prs, approveCandidates: candidates)
+        return Snapshot(user: GitHubUser(login: v.login, avatarURL: v.avatarUrl), prs: prs, approveCandidates: candidates,
+                        bodies: known, missingBodies: missing)
     }
 
     /// For the menu, for example "5 open, 1 failing".

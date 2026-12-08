@@ -4,8 +4,7 @@ import Testing
 
 private func candidate(_ n: Int, draft: Bool = false) -> ApproveCandidate {
     ApproveCandidate(number: n, url: URL(string: "https://github.com/o/r/pull/\(n)")!, repo: "o/r", author: "alice",
-                     isDraft: draft, base: "dev", latestReviews: [],
-                     checks: [Check("CheckRun", status: "COMPLETED", conclusion: "SUCCESS")])
+                     isDraft: draft, base: "dev", latestReviews: [], rollupState: "SUCCESS")
 }
 
 private func snapshot() -> GitHubData.Snapshot {

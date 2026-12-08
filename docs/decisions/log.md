@@ -108,3 +108,13 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question (2026-12-08): what shows next to the menu bar icon when the user asks to see the open PRs there (mockups A, B, C in `.context/mockups/menubar.html`)?
 - Choice: A (Henry picked it). The open PR count only, for example "5": the shortest label, one fact, the same number as the My PRs badge. A switch on the General page, off by default. It is a display preference, so it lives in user defaults and applies at once, as Open at login does, not in `config.json`. Rejected: B (open count and a failing count with a cross; the item changes width when CI fails), C ("2/5", ready of open; a fraction needs a second read).
+
+## D19: Fewer and smaller gh calls
+
+- Question (2026-12-08): how to cut the number and the size of the `gh` calls with no change to what the user sees? Measured on live data: a pass fetch is 79,235 B of JSON, and 45,109 B of it is the check list (`statusCheckRollup.contexts`) of 34 teammate PRs. A refresh is 19,068 B, and PR bodies are 14,492 B of it (83 % of the gzip bytes).
+- Choice:
+  - Teammates' PRs ask only the check rollup state. SUCCESS gave the same answer as the old check-by-check rule on all 34 live candidates. The `Check` type and its rule are gone.
+  - Own PRs always ask `id` and `lastEditedAt`. `PRsModel` keeps the bodies of the open PRs by PR id. A fetch with a cache asks no bodies; a PR that is new or edited since (other `lastEditedAt`) gets its body in one more call (`nodes(ids:)`). A fetch with no cache (launch, Dry Run, `AutoGit --dry-run`) asks the bodies in its one call. A failed body call fails the fetch (GEN-3).
+  - One timer: each 30 s tick runs a pass when it is due, then refreshes when the last fetch (a pass or a refresh) is 5 minutes old. So a pass replaces a refresh, and the wake path refreshes stale data too. Opening My PRs refreshes when the data is more than 1 minute old or the last fetch failed; a saved setting skips the wait, because it changes the sections and the Linear keys. Refresh and Command-R always fetch.
+  - A merge no longer starts a refresh: the merged PR leaves My PRs at once, and the next fetch confirms it.
+  - Rejected: filter the search with `-reviewed-by:@me` (it would hide PRs with a dismissed approval or a comment-only review from the user); drop the body as a key source (breaks PRS-4); a cache shared by every caller (hidden state; Dry Run and the CLI stay stateless).

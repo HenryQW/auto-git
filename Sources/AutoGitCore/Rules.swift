@@ -1,33 +1,9 @@
 import Foundation
 
-/// One check of a commit, as GitHub's GraphQL `statusCheckRollup.contexts` lists it.
-public struct Check: Decodable, Equatable, Sendable {
-    public let __typename: String
-    public let status: String?
-    public let conclusion: String?
-    public let state: String?
-
-    public init(_ typename: String, status: String? = nil, conclusion: String? = nil, state: String? = nil) {
-        __typename = typename
-        self.status = status
-        self.conclusion = conclusion
-        self.state = state
-    }
-}
-
 public enum CI {
-    static let green: Set<String> = ["SUCCESS", "SKIPPED", "NEUTRAL"]
-
-    /// Every check finished green. No checks is green only when `allowWithoutChecks` is on.
-    public static func green(_ checks: [Check], allowWithoutChecks: Bool) -> Bool {
-        if checks.isEmpty { return allowWithoutChecks }
-        return checks.allSatisfy { c in
-            c.__typename == "StatusContext" ? c.state == "SUCCESS" : c.status == "COMPLETED" && green.contains(c.conclusion ?? "")
-        }
-    }
-
-    /// The same rule on GitHub's one-field rollup state: SUCCESS counts SKIPPED and NEUTRAL checks as green
-    /// (checked against `green(_:)` on live PRs, 2026-12-07). nil means the commit has no checks.
+    /// Every check finished green, on GitHub's one-field rollup state: SUCCESS counts SKIPPED and NEUTRAL checks as
+    /// green (checked against each check on live PRs, 2026-12-07). nil means the commit has no checks, which is green
+    /// only when `allowWithoutChecks` is on.
     public static func green(rollup: String?, allowWithoutChecks: Bool) -> Bool {
         rollup.map { $0 == "SUCCESS" } ?? allowWithoutChecks
     }
@@ -66,12 +42,13 @@ public struct ApproveCandidate: Equatable, Sendable {
     public let base: String
     /// Each reviewer's latest review.
     public let latestReviews: [Review]
-    public let checks: [Check]
+    /// GitHub's check rollup state; nil when the head commit has no checks.
+    public let rollupState: String?
     public let title: String
     public let updatedAt: Date?
 
     public init(number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
-                latestReviews: [Review], checks: [Check], title: String = "", updatedAt: Date? = nil) {
+                latestReviews: [Review], rollupState: String?, title: String = "", updatedAt: Date? = nil) {
         self.number = number
         self.url = url
         self.repo = repo
@@ -79,7 +56,7 @@ public struct ApproveCandidate: Equatable, Sendable {
         self.isDraft = isDraft
         self.base = base
         self.latestReviews = latestReviews
-        self.checks = checks
+        self.rollupState = rollupState
         self.title = title
         self.updatedAt = updatedAt
     }
@@ -93,7 +70,7 @@ public enum ApproveRules {
         if pr.latestReviews.contains(where: { $0.login.caseInsensitiveCompare(me) == .orderedSame && $0.state == "APPROVED" }) {
             return "already approved"
         }
-        if s.requireCIGreen && !CI.green(pr.checks, allowWithoutChecks: s.approveWithoutChecks) { return "CI not green yet" }
+        if s.requireCIGreen && !CI.green(rollup: pr.rollupState, allowWithoutChecks: s.approveWithoutChecks) { return "CI not green yet" }
         return nil
     }
 }

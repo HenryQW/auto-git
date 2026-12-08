@@ -110,8 +110,7 @@ final class AppModel {
         }
         refreshSummary()
         Task { while true { await tick(); try? await Task.sleep(for: .seconds(30)) } }
-        Task { while true { await prs.refresh(); try? await Task.sleep(for: .seconds(300)) } }
-        // After sleep the 30 s tick may be late; check at once whether a pass is overdue.
+        // After sleep the 30 s tick may be late; check at once whether a pass or a refresh is overdue.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.tick() }
         }
@@ -166,6 +165,8 @@ final class AppModel {
         now = Date()
         intervalMinutes = loadConfig().0.intervalMinutes
         if isOn && now >= Pass.nextDue(last: lastPass, intervalMinutes: intervalMinutes) { await pass(.schedule) }
+        // The auto refresh (PRS-3).
+        await prs.refresh(olderThan: 300)
     }
 
     /// One live pass: approve and merge, each action to the record and the log. Two passes never overlap.
@@ -192,14 +193,13 @@ final class AppModel {
             showAlert("Pass Not Run", configError)
             return configError
         }
-        let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: false))
+        let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: false), bodies: prs.bodies)
         prs.apply(f, config: config)
         guard let snap = f.snapshot, let gh = f.gh else {
             let text = f.error ?? f.state.flatMap(Self.problemText) ?? "unknown error"
             log(started, "error \(text)")
             return text
         }
-        var merged = false
         // Each action goes to the record as soon as it is done, so a crash or quit mid-pass loses none.
         for action in Pass.plan(snap, config: config) {
             var err: String?
@@ -214,13 +214,13 @@ final class AppModel {
             guard store.write({ try $0.insert(r) }) != nil else { return "cannot write the record" }
             refreshSummary()
             if case .merge(let pr, _) = action, err == nil {
-                merged = true
                 guard store.write({ try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) }) != nil else {
                     return "cannot write the record"
                 }
+                // No second fetch after a merge (D19).
+                prs.prs.removeAll { $0.url == pr.url }
             }
         }
-        if merged { await prs.refresh() }
         return nil
     }
 

@@ -61,24 +61,35 @@ enum GitHub {
         var gh: String?
     }
 
-    /// One GraphQL call. `gh auth status` runs only when the call fails, to tell "not signed in" from other errors.
-    static func fetch(config c: ConfigFields, withApprove: Bool) async -> Fetch {
+    /// One GraphQL call, and one more for new or edited PR bodies that `bodies` lacks (GH-4). `gh auth status` runs
+    /// only when a call fails, to tell "not signed in" from other errors.
+    static func fetch(config c: ConfigFields, withApprove: Bool, bodies: GitHubData.Bodies = [:]) async -> Fetch {
         // Demo mode runs no gh.
         if Demo.isOn { return Fetch(state: .signedIn(Demo.user), snapshot: Demo.snapshot(now: Date())) }
         let env = environment
         var f = Fetch()
         f.gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:))
         guard let gh = f.gh else { f.state = .notInstalled; return f }
-        do {
-            var args = ["api", "graphql", "-f", "query=\(GitHubData.query(withApprove: withApprove))"]
-            if withApprove { args += ["-f", "q=\(GitHubData.approveSearch(c.approve))"] }
-            let r = try await Shell.run(gh, args, env: env)
+        // nil when the call fails; the problem goes to `f.state`.
+        func graphql(_ query: String, _ fields: [String]) async throws -> Data? {
+            let r = try await Shell.run(gh, ["api", "graphql", "-f", "query=\(query)"] + fields.flatMap { ["-f", $0] }, env: env)
             let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
             if let problem = GitHubState.problem(ghPath: gh, query: r, authStatus: auth) {
                 f.state = problem
-                return f
+                return nil
             }
-            let snap = try GitHubData.parse(Data(r.out.utf8), teamKeys: c.linearTeamKeys)
+            return Data(r.out.utf8)
+        }
+        do {
+            let search = withApprove ? ["q=\(GitHubData.approveSearch(c.approve))"] : []
+            guard let json = try await graphql(GitHubData.query(withApprove: withApprove, withBodies: bodies.isEmpty), search)
+            else { return f }
+            var snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys, bodies: bodies)
+            if !snap.missingBodies.isEmpty {
+                guard let more = try await graphql(GitHubData.bodyQuery, snap.missingBodies.map { "ids[]=\($0)" }) else { return f }
+                let all = try bodies.merging(GitHubData.parseBodies(more)) { $1 }
+                snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys, bodies: all)
+            }
             f.snapshot = snap
             f.state = .signedIn(snap.user)
         } catch {

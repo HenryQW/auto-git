@@ -2,12 +2,15 @@ import Foundation
 import Testing
 @testable import AutoGitCore
 
+/// `body` nil leaves the field out, as a query without bodies does.
 private func mine(_ n: Int, updated: String, archived: Bool = false, reviews: String = "[]", rollup: String? = "SUCCESS",
-                  threads: String = "[]") -> String {
+                  threads: String = "[]", edited: String? = nil, body: String? = nil) -> String {
     let r = rollup.map { #"{"state": "\#($0)"}"# } ?? "null"
+    let e = edited.map { #""\#($0)""# } ?? "null"
+    let b = body.map { #""body": "\#($0)", "# } ?? ""
     return """
-    {"number": \(n), "title": "PR \(n)", "url": "https://github.com/o/r/pull/\(n)", "isDraft": false,
-     "baseRefName": "dev", "headRefName": "henry/abc-\(n)-fix", "headRefOid": "sha\(n)", "body": null,
+    {"id": "PR_\(n)", "lastEditedAt": \(e), \(b)"number": \(n), "title": "PR \(n)", "url": "https://github.com/o/r/pull/\(n)",
+     "isDraft": false, "baseRefName": "dev", "headRefName": "henry/abc-\(n)-fix", "headRefOid": "sha\(n)",
      "updatedAt": "\(updated)", "reviewDecision": "APPROVED", "mergeStateStatus": "CLEAN",
      "repository": {"nameWithOwner": "o/r", "isArchived": \(archived), "viewerDefaultMergeMethod": "SQUASH"},
      "labels": {"nodes": [{"name": "automerge"}]}, "reviewThreads": {"nodes": \(threads)},
@@ -18,8 +21,7 @@ private func mine(_ n: Int, updated: String, archived: Bool = false, reviews: St
 private let theirs = """
 {"number": 3, "title": "Add audit log export", "updatedAt": "2026-12-07T09:00:00Z", "url": "https://github.com/o/r/pull/3", "isDraft": false, "baseRefName": "dev", "author": {"login": "alice"},
  "repository": {"nameWithOwner": "o/r"}, "latestReviews": {"nodes": [{"author": {"login": "me"}, "state": "COMMENTED"}]},
- "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
-   {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}]}}}}]}}
+ "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}}
 """
 
 private func response(_ prs: [String], search: [String]? = nil) -> Data {
@@ -64,9 +66,41 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     let snap = try GitHubData.parse(response([], search: [theirs, "{}"]))
     let c = try #require(snap.approveCandidates.first)
     #expect(snap.approveCandidates.count == 1)
-    #expect(c.author == "alice" && c.repo == "o/r" && c.checks.count == 1)
+    #expect(c.author == "alice" && c.repo == "o/r" && c.rollupState == "SUCCESS")
     #expect(c.title == "Add audit log export" && c.updatedAt == Date(timeIntervalSince1970: 1796634000))
     #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
+}
+
+private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
+
+@Test func cachedBodyServesAnUneditedPR() throws {
+    let cache: GitHubData.Bodies = ["PR_1": PRBody(edited: date("2026-12-06T10:00:00Z"), text: "Fixes XYZ-9")]
+    let snap = try GitHubData.parse(response([mine(1, updated: "2026-12-07T10:00:00Z", edited: "2026-12-06T10:00:00Z")]),
+                                    bodies: cache)
+    #expect(snap.prs.first?.linearKeys == ["ABC-1", "XYZ-9"])
+    #expect(snap.missingBodies.isEmpty && snap.bodies == cache)
+}
+
+@Test func editedPRBodyIsMissing() throws {
+    let cache: GitHubData.Bodies = ["PR_1": PRBody(edited: date("2026-12-06T10:00:00Z"), text: "Fixes XYZ-9")]
+    let snap = try GitHubData.parse(response([mine(1, updated: "2026-12-07T10:00:00Z", edited: "2026-12-07T09:00:00Z")]),
+                                    bodies: cache)
+    #expect(snap.prs.first?.linearKeys == ["ABC-1"])
+    #expect(snap.missingBodies == ["PR_1"] && snap.bodies.isEmpty)
+}
+
+@Test func bodyInResponseIsUsedAndOnlyListedPRsAreKept() throws {
+    let cache: GitHubData.Bodies = ["PR_1": PRBody(edited: nil, text: "old"), "PR_9": PRBody(edited: nil, text: "Fixes XYZ-9")]
+    let snap = try GitHubData.parse(response([mine(1, updated: "2026-12-07T10:00:00Z", body: "Fixes XYZ-7"),
+                                              mine(2, updated: "2026-12-07T10:00:00Z", archived: true, body: "x")]),
+                                    bodies: cache)
+    #expect(snap.prs.first?.linearKeys == ["ABC-1", "XYZ-7"])
+    #expect(snap.bodies == ["PR_1": PRBody(edited: nil, text: "Fixes XYZ-7")] && snap.missingBodies.isEmpty)
+}
+
+@Test func parsesBodiesAndSkipsGonePRs() throws {
+    let json = #"{"data": {"nodes": [{"id": "PR_1", "lastEditedAt": "2026-12-06T10:00:00Z", "body": "b"}, null]}}"#
+    #expect(try GitHubData.parseBodies(Data(json.utf8)) == ["PR_1": PRBody(edited: date("2026-12-06T10:00:00Z"), text: "b")])
 }
 
 @Test func graphQLErrorsThrow() {
@@ -80,7 +114,10 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     s.owners = ["Acme"]
     s.authors = ["a", "b"]
     #expect(GitHubData.approveSearch(s) == "is:pr is:open archived:false org:Acme author:a author:b")
-    #expect(GitHubData.query(withApprove: true).contains("search(query: $q"))
-    #expect(!GitHubData.query(withApprove: false).contains("search("))
-    #expect(GitHubData.query(withApprove: false).contains("states: OPEN"))
+    #expect(GitHubData.query(withApprove: true, withBodies: false).contains("search(query: $q"))
+    #expect(!GitHubData.query(withApprove: true, withBodies: true).contains("contexts"))
+    #expect(!GitHubData.query(withApprove: false, withBodies: false).contains("search("))
+    #expect(GitHubData.query(withApprove: false, withBodies: false).contains("states: OPEN"))
+    #expect(GitHubData.query(withApprove: false, withBodies: true).contains("body"))
+    #expect(!GitHubData.query(withApprove: false, withBodies: false).contains("body"))
 }

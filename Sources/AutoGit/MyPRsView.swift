@@ -11,6 +11,10 @@ final class PRsModel {
     var loading = false
     var config = ConfigFields()
     var github: GitHubState?
+    /// The bodies of the open PRs, so a fetch asks only for new or edited ones (D19).
+    @ObservationIgnored private(set) var bodies: GitHubData.Bodies = [:]
+    /// The end of the last fetch, from a refresh or a pass, whether it worked or not.
+    @ObservationIgnored private(set) var fetched: Date?
     @ObservationIgnored private let store: SharedStore
 
     /// Shows the open PRs of the record at once, so the window is never empty while the first refresh runs.
@@ -33,24 +37,28 @@ final class PRsModel {
     /// The count next to the menu bar icon (MNU-2); nil while the PRs are not known, so it never shows a false zero.
     var openCount: Int? { cannotLoad || updated == nil ? nil : prs.count }
 
-    private var cannotLoad: Bool { error != nil || (github.map { !$0.isSignedIn } ?? false) }
+    var cannotLoad: Bool { error != nil || (github.map { !$0.isSignedIn } ?? false) }
 
-    /// One `gh api graphql` call without the approve search; reads only.
-    func refresh() async {
+    /// A fetch without the approve search; reads only.
+    func refresh(olderThan seconds: TimeInterval = 0) async {
         guard !loading else { return }
+        let (c, _) = loadConfig()
+        // A saved setting changes the sections and the Linear keys, so it needs a fetch at once.
+        if c == config, let fetched, Date().timeIntervalSince(fetched) < seconds { return }
         loading = true
         defer { loading = false }
-        let (c, _) = loadConfig()
-        apply(await GitHub.fetch(config: c, withApprove: false), config: c)
+        apply(await GitHub.fetch(config: c, withApprove: false, bodies: bodies), config: c)
     }
 
     /// Takes the result of a fetch: from a refresh, or from a pass, which asks for the same PRs.
     func apply(_ f: GitHub.Fetch, config c: ConfigFields) {
         config = c
+        fetched = Date()
         if let state = f.state { github = state }
         if let snap = f.snapshot {
             let now = Date()
             prs = snap.prs
+            bodies = snap.bodies
             updated = now
             error = loadConfig().1
             store.write { try $0.savePRs(snap.prs, at: now) }
@@ -95,7 +103,8 @@ struct MyPRsPage: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if let error = model.error { ErrorLine(text: error) }
         }
-        .onAppear { Task { await model.refresh() } }
+        // After a failed fetch, opening the page tries again at once.
+        .onAppear { Task { await model.refresh(olderThan: model.cannotLoad ? 0 : 60) } }
     }
 }
 

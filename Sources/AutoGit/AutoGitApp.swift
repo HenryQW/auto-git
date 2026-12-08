@@ -15,6 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static weak var settings: SettingsModel?
 
     /// Quit does not end the editing of a text field, so a typed value that is valid saves here (SET-6).
+    @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
+        Updater.shared.start()
+    }
+
     @MainActor func applicationWillTerminate(_ notification: Notification) {
         Self.settings?.commitDrafts()
     }
@@ -360,6 +364,9 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Updater.shared.check() }.disabled(!Updater.shared.canUpdate)
+        }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { model.show(.general, openWindow) }.keyboardShortcut(",")
         }
@@ -407,6 +414,8 @@ struct MenuContent: View {
         Divider()
         item("Settings…", "gearshape") { model.show(.general, openWindow) }
             .keyboardShortcut(",")
+        item("Check for Updates…", "arrow.down.circle") { Updater.shared.check() }
+            .disabled(!Updater.shared.canUpdate)
         Divider()
         item("Quit Auto Git", "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }

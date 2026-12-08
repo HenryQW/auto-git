@@ -4,7 +4,12 @@ APP_NAME := Auto Git
 APP_ID := com.henryqw.auto-git
 EXEC := AutoGit
 # The app's own identity (`make cert`, signing.md) keeps macOS permissions across builds. Without it, sign ad hoc ("-").
-IDENTITY ?= $(shell security find-identity -v -p codesigning | grep -qF '"$(APP_NAME) Self-Signed"' && echo "$(APP_NAME) Self-Signed" || echo -)
+# No -v: in CI the imported certificate is not trusted, so -v does not list it.
+IDENTITY ?= $(shell security find-identity -p codesigning | grep -qF '"$(APP_NAME) Self-Signed"' && echo "$(APP_NAME) Self-Signed" || echo -)
+# VERSION is the one place the version lives; Sparkle compares CFBundleVersion. beta.yml sets APP_VERSION and
+# APP_SHORT_VERSION.
+VERSION := $(or $(APP_VERSION),$(shell cat VERSION))
+SHORT_VERSION := $(or $(APP_SHORT_VERSION),$(VERSION))
 BIN := .build/release
 APP := .build/$(APP_NAME).app
 DEV_APP := .build/$(APP_NAME) Dev.app
@@ -31,14 +36,19 @@ clean:
 cert:
 	Scripts/make-cert.sh
 
+# No hardened runtime (--options runtime): library validation would stop a self-signed app from loading Sparkle.
+# --deep signs Sparkle with the same identity; the identifier comes from Info.plist.
 app: build
 	rm -rf "$(APP)"
-	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
+	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources" "$(APP)/Contents/Frameworks"
 	cp Packaging/Info.plist "$(APP)/Contents/Info.plist"
+	plutil -replace CFBundleShortVersionString -string "$(SHORT_VERSION)" "$(APP)/Contents/Info.plist"
+	plutil -replace CFBundleVersion -string "$(VERSION)" "$(APP)/Contents/Info.plist"
 	cp Packaging/henry.png "$(APP)/Contents/Resources/"
 	cp $(BIN)/$(EXEC) "$(APP)/Contents/MacOS/$(EXEC)"
+	ditto $(BIN)/Sparkle.framework "$(APP)/Contents/Frameworks/Sparkle.framework"
 	@[ "$(IDENTITY)" != "-" ] || echo "warning: ad hoc signature: each build loses the macOS permissions. Ask the user to run 'make cert'." >&2
-	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" -i $(APP_ID) "$(APP)"
+	codesign --force --deep --timestamp=none -s "$(IDENTITY)" "$(APP)"
 
 # A dev build with its own identity and name, for checks while the installed app runs.
 dev-app: app
@@ -48,7 +58,7 @@ dev-app: app
 	plutil -replace CFBundleIdentifier -string $(DEV_ID) "$(DEV_APP)/Contents/Info.plist"
 	plutil -replace CFBundleName -string "$(APP_NAME) Dev" "$(DEV_APP)/Contents/Info.plist"
 	plutil -replace CFBundleDisplayName -string "$(APP_NAME) Dev" "$(DEV_APP)/Contents/Info.plist"
-	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" -i $(DEV_ID) "$(DEV_APP)"
+	codesign --force --timestamp=none -s "$(IDENTITY)" -i $(DEV_ID) "$(DEV_APP)"
 
 # One dev build at a time on this Mac: waits for the others, runs until the app quits, then unregisters it.
 run-dev: dev-app

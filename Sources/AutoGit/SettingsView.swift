@@ -196,6 +196,7 @@ struct SettingsView: View {
     }
 
     @Bindable var model: SettingsModel
+    @Bindable private var updater = Updater.shared
     /// One of `Page.settings`.
     let page: Page
     @Environment(\.undoManager) private var undoManager
@@ -312,6 +313,24 @@ struct SettingsView: View {
             Toggle(isOn: $model.notify) {
                 described("Notify about changes", "One notice when a PR or a pass changes.")
             }
+        }
+        Section {
+            Toggle(isOn: $updater.automaticChecks) {
+                described("Check for updates automatically", "Look for a new version once a day.")
+            }
+            Toggle(isOn: $updater.automaticInstall) {
+                described("Install updates automatically", "Download a new version and install it when Auto Git quits.")
+            }
+            .disabled(!updater.automaticChecks)
+            Picker(selection: $updater.channel) {
+                Text("Stable").tag(Updater.Channel.stable)
+                Text("Beta").tag(Updater.Channel.beta)
+            } label: {
+                described("Update channel", "Beta: a build of each change on main. It can have bugs.")
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("Updates")
         }
     }
 

@@ -94,7 +94,7 @@ struct MainView: View {
             let page = window.page ?? .myPRs
             switch page {
             case .myPRs: MyPRsPage(model: model.prs, list: window.myPRs)
-            case .dryRun: DryRunPage(model: model.dryRun, list: window.dryRun)
+            case .dryRun: DryRunPage(model: model.dryRun, list: window.dryRun) { if let page = Page(rawValue: $0) { window.page = page } }
             case .activity: ActivityPage(model: model.activity, list: window.activity)
             // One branch for every Settings page, so a change of page keeps the view and its save bar.
             case .general, .autoApprove, .autoMerge, .linear: SettingsView(model: model.settings, page: page)

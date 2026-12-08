@@ -104,6 +104,8 @@ public struct PRSection: Identifiable, Equatable, Sendable {
     public var count: Int?
     /// Grey text at the end of the header: "Auto approve is off", or a pass's counts.
     public var note: String?
+    /// The page that the note opens as a link ("auto-approve"); nil: the note is plain text.
+    public var noteTarget: String?
     /// Folded until the user unfolds it.
     public var folded = false
     public var rows: [PRRow]
@@ -111,12 +113,13 @@ public struct PRSection: Identifiable, Equatable, Sendable {
     public var foldedRows: [PRRow] = []
     public var foldLabel = ""
 
-    public init(id: String, title: String, count: Int? = nil, note: String? = nil, folded: Bool = false, rows: [PRRow],
-                foldedRows: [PRRow] = [], foldLabel: String = "") {
+    public init(id: String, title: String, count: Int? = nil, note: String? = nil, noteTarget: String? = nil, folded: Bool = false,
+                rows: [PRRow], foldedRows: [PRRow] = [], foldLabel: String = "") {
         self.id = id
         self.title = title
         self.count = count
         self.note = note
+        self.noteTarget = noteTarget
         self.folded = folded
         self.rows = rows
         self.foldedRows = foldedRows
@@ -165,7 +168,7 @@ public enum PRList {
     }
 
     /// Dry Run: Would merge, Would approve, Skipped (folded), Errors. A function that is off says so once in its
-    /// section header, and its marks are grey. `error` stopped the dry run before any action.
+    /// section header, as a link to its Settings page, and its marks are grey. `error` stopped the dry run before any action.
     public static func dryRun(_ plan: [Pass.Action], config c: ConfigFields, error: String?, at: Date) -> [PRSection] {
         var merge: [PRRow] = [], approve: [PRRow] = [], skipped: [PRRow] = []
         for action in plan {
@@ -177,7 +180,7 @@ public enum PRList {
                                    subtitle: subtitle, time: .age(pr.updatedAt), issues: issues(pr.linearKeys, workspace: c.linearWorkspace),
                                    url: pr.url))
             case .approve(let pr):
-                let ci = pr.rollupState == nil ? "no checks" : CI.green(rollup: pr.rollupState, allowWithoutChecks: false) ? "CI green" : "CI not green"
+                let ci = CI.block(rollup: pr.rollupState, allowWithoutChecks: false)?.text ?? "CI green"
                 approve.append(PRRow(id: "approve \(pr.url)", mark: c.approve.enabled ? .wouldApprove : .wouldApproveOff,
                                      title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · \(pr.author) · \(ci)",
                                      time: pr.updatedAt.map(RowTime.age), url: pr.url))
@@ -190,9 +193,10 @@ public enum PRList {
         }
         let errors = error.map { [PRRow(id: "error", mark: .error, title: "Dry run failed", subtitle: $0, wraps: true, time: .clock(at))] } ?? []
         return [
-            PRSection(id: "merge", title: "Would merge", count: merge.count, note: c.merge.enabled ? nil : "Auto merge is off", rows: merge),
+            PRSection(id: "merge", title: "Would merge", count: merge.count, note: c.merge.enabled ? nil : "Auto merge is off",
+                      noteTarget: c.merge.enabled ? nil : "auto-merge", rows: merge),
             PRSection(id: "approve", title: "Would approve", count: approve.count, note: c.approve.enabled ? nil : "Auto approve is off",
-                      rows: approve),
+                      noteTarget: c.approve.enabled ? nil : "auto-approve", rows: approve),
             PRSection(id: "skipped", title: "Skipped", count: skipped.count, folded: true, rows: skipped),
             PRSection(id: "errors", title: "Errors", count: errors.count, rows: errors),
         ].filter { !$0.rows.isEmpty }
@@ -227,6 +231,36 @@ public enum PRList {
         return PRSection(id: "pass \(pass.id)", title: pass.dryRun ? when : "\(when) · \(triggerName(pass))",
                          note: counts.isEmpty ? (pass.finished == nil ? "Running" : "Nothing to do") : counts,
                          folded: rows.isEmpty, rows: rows, foldedRows: skips, foldLabel: "\(skips.count) skipped")
+    }
+
+    /// Activity: the sections of the passes, newest first. Two or more finished passes in a row that only skipped (no
+    /// approve, merge or error row, no pass error) show as one folded section, "<first> to <last>", with one row a pass;
+    /// most live passes are such passes. Every other pass is one section (`activity(_:actions:when:)`). `when` gives
+    /// the day and the time ("Today at 3:24 PM"), `time` the time only.
+    public static func activity(passes: [(pass: PassSummary, actions: [ActionRecord])], when: (Date) -> String,
+                                time: (Date) -> String) -> [PRSection] {
+        func quiet(_ p: (pass: PassSummary, actions: [ActionRecord])) -> Bool {
+            p.pass.finished != nil && p.pass.error == nil && p.actions.allSatisfy { $0.kind == .skip && $0.ok }
+        }
+        var runs: [[(pass: PassSummary, actions: [ActionRecord])]] = []
+        for p in passes {
+            if quiet(p), let last = runs.last?.last, quiet(last) { runs[runs.count - 1].append(p) } else { runs.append([p]) }
+        }
+        return runs.map { run -> PRSection in
+            guard run.count > 1, let newest = run.first?.pass, let oldest = run.last?.pass else {
+                return activity(run[0].pass, actions: run[0].actions, when: when(run[0].pass.started))
+            }
+            let end = Calendar.current.isDate(oldest.started, inSameDayAs: newest.started) ? time(newest.started) : when(newest.started)
+            let rows = run.map { p -> PRRow in
+                // In the Dry Runs scope every pass is a dry run, so the row does not say it again.
+                PRRow(id: "\(p.pass.id) pass", mark: .skipped,
+                      title: p.pass.dryRun ? time(p.pass.started) : "\(time(p.pass.started)) · \(triggerName(p.pass))",
+                      subtitle: p.actions.isEmpty ? "Nothing to do" : "\(p.actions.count) skipped")
+            }
+            // The oldest pass names the section, so a new pass at the top keeps the user's fold.
+            return PRSection(id: "passes \(oldest.id)", title: "\(when(oldest.started)) to \(end)",
+                             note: "\(run.count) passes, nothing to do", folded: true, rows: rows)
+        }
     }
 
     /// What started a pass, as the Activity header names it.

@@ -55,11 +55,26 @@ final class PRsModel {
         prs.first { $0.url == row.url && $0.ci == .failing }
     }
 
-    /// Rerun Failed Jobs, then a refresh, so the CI mark shows the new runs. GitHub starts them a few seconds after
-    /// the request.
+    /// A PR that is behind its base, whose branch the row menu can update (PRS-7).
+    func behindPR(_ row: PRRow) -> PullRequest? {
+        prs.first { $0.url == row.url && $0.mergeStateStatus == "BEHIND" }
+    }
+
+    /// Rerun Failed Jobs, then a refresh, so the CI mark shows the new runs.
     func rerunFailedJobs(_ pr: PullRequest) async {
-        if let error = await GitHub.rerunFailedJobs(pr) {
-            showAlert("Could Not Rerun Failed Jobs", error)
+        await writeThenRefresh("Could Not Rerun Failed Jobs") { await GitHub.rerunFailedJobs(pr) }
+    }
+
+    /// Update Branch, then a refresh, so the row shows the new merge state.
+    func updateBranch(_ pr: PullRequest) async {
+        await writeThenRefresh("Could Not Update the Branch") { await GitHub.updateBranch(pr) }
+    }
+
+    /// A write to GitHub, then a refresh after 5 s: GitHub starts the jobs or the checks a few seconds after the request.
+    /// A failure shows an alert with the gh message (GEN-3).
+    private func writeThenRefresh(_ failure: String, _ write: () async -> String?) async {
+        if let error = await write() {
+            showAlert(failure, error)
             return
         }
         try? await Task.sleep(for: .seconds(5))
@@ -94,9 +109,7 @@ struct MyPRsPage: View {
         let problem = model.github.flatMap { $0.isSignedIn ? nil : $0 }
         PRListView(title: "My PRs", subtitle: model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "",
                    sections: problem == nil ? PRList.myPRs(model.prs, config: model.config) : [], state: list,
-                   commands: { row in
-                       model.failingPR(row).map { pr in [RowCommand(title: "Rerun Failed Jobs") { Task { await model.rerunFailedJobs(pr) } }] } ?? []
-                   }) {
+                   commands: commands) {
             if let problem {
                 GitHubProblemView(state: problem)
             } else if model.updated == nil && model.error == nil {
@@ -124,6 +137,19 @@ struct MyPRsPage: View {
         }
         // After a failed fetch, opening the page tries again at once.
         .onAppear { Task { await model.refresh(olderThan: model.cannotLoad ? 0 : 60) } }
+    }
+
+    /// The row's own commands: Rerun Failed Jobs (PRS-6) and Update Branch (PRS-7), in the row menu and as inline buttons.
+    private func commands(_ row: PRRow) -> [RowCommand] {
+        var out: [RowCommand] = []
+        if let pr = model.failingPR(row) {
+            out.append(RowCommand(title: "Rerun Failed Jobs", symbol: "arrow.clockwise",
+                                  shortcut: KeyboardShortcut("r", modifiers: [.command, .shift])) { Task { await model.rerunFailedJobs(pr) } })
+        }
+        if let pr = model.behindPR(row) {
+            out.append(RowCommand(title: "Update Branch", symbol: "arrow.triangle.branch") { Task { await model.updateBranch(pr) } })
+        }
+        return out
     }
 }
 

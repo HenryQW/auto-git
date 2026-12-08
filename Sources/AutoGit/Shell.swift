@@ -123,7 +123,17 @@ enum GitHub {
         }
     }
 
-    /// Runs one write (`gh pr review`, `gh pr merge` or `gh run rerun`). Returns the error text, or nil.
+    /// Update Branch (PRS-7): merges the base into the PR's branch with `gh pr update-branch`. Returns the error text,
+    /// or nil.
+    static func updateBranch(_ pr: PullRequest) async -> String? {
+        if Demo.isOn { return "Demo mode writes nothing to GitHub." }
+        guard let gh = GitHubState.findGH(path: environment["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
+            return "gh is not installed."
+        }
+        return await write(gh, MergeRules.updateBranchArguments(pr))
+    }
+
+    /// Runs one write (`gh pr review`, `gh pr merge`, `gh run rerun` or `gh pr update-branch`). Returns the error text, or nil.
     static func write(_ gh: String, _ args: [String]) async -> String? {
         if Demo.isOn { return "Demo mode writes nothing to GitHub." }
         do {

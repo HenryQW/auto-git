@@ -54,13 +54,16 @@ final class DryRunModel {
     }
 }
 
-/// Dry Run: what the next live pass would do (JOB-3). Run Again (Command-R) checks again.
+/// Dry Run: what the next live pass would do (JOB-3). Run Again (Command-R) checks again. The note of a function that
+/// is off opens its Settings page (DRY-1).
 struct DryRunPage: View {
     @Bindable var model: DryRunModel
     let list: PRListState
+    /// Opens a page by its `--demo-scene` name, which `PRSection.noteTarget` uses.
+    let openPage: (String) -> Void
 
     var body: some View {
-        PRListView(title: "Dry Run", subtitle: subtitle, sections: model.sections, state: list) {
+        PRListView(title: "Dry Run", subtitle: subtitle, sections: model.sections, state: list, openNote: openPage) {
             if model.running {
                 ProgressView("Checking PRs")
             } else if model.finished == nil {

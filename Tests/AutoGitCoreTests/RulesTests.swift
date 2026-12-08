@@ -33,8 +33,9 @@ private var approveSettings: ApproveSettings {
     #expect(ApproveRules.decide(candidate(base: "master"), me: "me", settings: approveSettings) == "base master excluded")
     let mine = [ApproveCandidate.Review(login: "Me", state: "APPROVED")]
     #expect(ApproveRules.decide(candidate(reviews: mine), me: "me", settings: approveSettings) == "already approved")
-    #expect(ApproveRules.decide(candidate(rollup: "PENDING"), me: "me", settings: approveSettings) == "CI not green yet")
-    #expect(ApproveRules.decide(candidate(rollup: nil), me: "me", settings: approveSettings) == "CI not green yet")
+    #expect(ApproveRules.decide(candidate(rollup: "PENDING"), me: "me", settings: approveSettings) == "CI running")
+    #expect(ApproveRules.decide(candidate(rollup: "ERROR"), me: "me", settings: approveSettings) == "CI failing")
+    #expect(ApproveRules.decide(candidate(rollup: nil), me: "me", settings: approveSettings) == "no checks")
 }
 
 @Test func approveSettingsRelaxRules() {
@@ -73,11 +74,16 @@ func mergeablePR() -> PullRequest {
     pr = mergeablePR(); pr.base = "main"
     #expect(MergeRules.block(pr, settings: s) == .base("main"))
     pr = mergeablePR(); pr.rollupState = "FAILURE"
-    #expect(MergeRules.block(pr, settings: s) == .ciNotGreen)
+    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    pr = mergeablePR(); pr.rollupState = "ERROR"
+    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
     pr = mergeablePR(); pr.rollupState = "PENDING"
-    #expect(MergeRules.block(pr, settings: s) == .ciNotGreen)
+    #expect(MergeRules.block(pr, settings: s) == .ciRunning)
+    pr = mergeablePR(); pr.rollupState = "EXPECTED"
+    #expect(MergeRules.block(pr, settings: s) == .ciRunning)
     pr = mergeablePR(); pr.rollupState = nil
-    #expect(MergeRules.block(pr, settings: s) == .ciNotGreen)
+    #expect(MergeRules.block(pr, settings: s) == .noChecks)
+    #expect([MergeBlock.ciFailing, .ciRunning, .noChecks].map(\.text) == ["CI failing", "CI running", "no checks"])
     pr = mergeablePR(); pr.reviewDecision = "REVIEW_REQUIRED"
     #expect(MergeRules.block(pr, settings: s) == .notApproved("REVIEW_REQUIRED"))
     pr = mergeablePR(); pr.reviewDecision = nil
@@ -100,7 +106,7 @@ func mergeablePR() -> PullRequest {
     var pr = mergeablePR(); pr.rollupState = nil
     #expect(MergeRules.block(pr, settings: s) == nil)
     pr.rollupState = "FAILURE"
-    #expect(MergeRules.block(pr, settings: s) == .ciNotGreen)
+    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
     s.bases.append("staging")
     pr = mergeablePR(); pr.base = "staging"
     #expect(MergeRules.block(pr, settings: s) == nil)
@@ -118,4 +124,8 @@ func mergeablePR() -> PullRequest {
     s = MergeSettings(); s.deleteBranch = true
     #expect(MergeRules.ghArguments(mergeablePR(), settings: s)?.last == "--delete-branch")
     #expect(!(MergeRules.ghArguments(mergeablePR(), settings: s) ?? []).contains("--admin"))
+}
+
+@Test func updateBranchMergesTheBaseAndNeverRebases() {
+    #expect(MergeRules.updateBranchArguments(mergeablePR()) == ["pr", "update-branch", "7", "-R", "o/r"])
 }

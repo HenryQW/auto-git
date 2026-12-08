@@ -7,6 +7,16 @@ public enum CI {
     public static func green(rollup: String?, allowWithoutChecks: Bool) -> Bool {
         rollup.map { $0 == "SUCCESS" } ?? allowWithoutChecks
     }
+
+    /// Why CI is not green, or nil when it is: the same words for the approve and merge functions (MRG-3).
+    public static func block(rollup: String?, allowWithoutChecks: Bool) -> MergeBlock? {
+        guard !green(rollup: rollup, allowWithoutChecks: allowWithoutChecks) else { return nil }
+        return switch rollup {
+        case nil: .noChecks
+        case "PENDING", "EXPECTED": .ciRunning
+        default: .ciFailing
+        }
+    }
 }
 
 /// CI state of a PR for display.
@@ -70,7 +80,7 @@ public enum ApproveRules {
         if pr.latestReviews.contains(where: { $0.login.caseInsensitiveCompare(me) == .orderedSame && $0.state == "APPROVED" }) {
             return "already approved"
         }
-        if s.requireCIGreen && !CI.green(rollup: pr.rollupState, allowWithoutChecks: s.approveWithoutChecks) { return "CI not green yet" }
+        if s.requireCIGreen, let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.approveWithoutChecks) { return block.text }
         return nil
     }
 }
@@ -79,7 +89,9 @@ public enum ApproveRules {
 public enum MergeBlock: Equatable, Sendable {
     case draft
     case base(String)
-    case ciNotGreen
+    case ciFailing
+    case ciRunning
+    case noChecks
     case notApproved(String?)
     case mergeState(String)
     case unresolvedThreads(Int)
@@ -91,7 +103,9 @@ public enum MergeBlock: Equatable, Sendable {
         switch self {
         case .draft: "draft"
         case .base(let b): "base \(b) not in merge bases"
-        case .ciNotGreen: "CI not green yet"
+        case .ciFailing: "CI failing"
+        case .ciRunning: "CI running"
+        case .noChecks: "no checks"
         case .notApproved(let d): d == "CHANGES_REQUESTED" ? "changes requested" : "needs approval"
         case .mergeState(let s):
             ["BEHIND": "behind base", "DIRTY": "merge conflicts", "BLOCKED": "blocked by branch protection",
@@ -110,7 +124,7 @@ public enum MergeRules {
     public static func block(_ pr: PullRequest, settings s: MergeSettings) -> MergeBlock? {
         if pr.isDraft { return .draft }
         if !s.bases.contains(pr.base) { return .base(pr.base) }
-        if !CI.green(rollup: pr.rollupState, allowWithoutChecks: s.allowWithoutChecks) { return .ciNotGreen }
+        if let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.allowWithoutChecks) { return block }
         if pr.reviewDecision != "APPROVED" { return .notApproved(pr.reviewDecision) }
         if pr.mergeStateStatus != "CLEAN" { return .mergeState(pr.mergeStateStatus) }
         if pr.unresolvedThreads > 0 { return .unresolvedThreads(pr.unresolvedThreads) }
@@ -135,5 +149,11 @@ public enum MergeRules {
         guard let flag = methodFlag(pr, settings: s) else { return nil }
         return ["pr", "merge", String(pr.number), "-R", pr.repo, flag, "--match-head-commit", pr.headOid]
             + (s.deleteBranch ? ["--delete-branch"] : [])
+    }
+
+    /// The `gh` arguments that merge the base into a PR that is behind it (PRS-7): a merge commit, the gh default.
+    /// Never `--rebase`, which rewrites the user's branch.
+    public static func updateBranchArguments(_ pr: PullRequest) -> [String] {
+        ["pr", "update-branch", String(pr.number), "-R", pr.repo]
     }
 }

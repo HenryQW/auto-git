@@ -59,8 +59,8 @@ enum Demo {
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: store.path + suffix) }
     }
 
-    /// Live passes for Activity: one with a merge, approvals and skips; one with only skips; one that failed; one from
-    /// yesterday. And one dry run.
+    /// Live passes for Activity: one with a merge, approvals and skips; one with only skips; one that failed; two in a row
+    /// with only skips, which share one section; one from yesterday. And one dry run.
     static func seed(_ s: ActionStore, now: Date) throws {
         let snap = snapshot(now: now)
         let merged = mine("acme/api", 1220, "Add rate limits to the export API", now, approvals: 2, keys: ["ABC-9"])
@@ -76,6 +76,8 @@ enum Demo {
         }
         try pass(1500, .schedule, [.merge(older, arguments: [])] + skips)
         try pass(80, .dryRun, dryRun: true, Pass.plan(snap, config: c, includeOff: true))
+        try pass(43, .schedule, skips)
+        try pass(33, .schedule, skips)
         try pass(23, .runNow, error: "gh: HTTP 502 from api.github.com. The next pass runs in 10 min.", [])
         try pass(13, .schedule, skips)
         try pass(3, .schedule, [.merge(merged, arguments: []), .approve(snap.approveCandidates[0]), .approve(snap.approveCandidates[1])]

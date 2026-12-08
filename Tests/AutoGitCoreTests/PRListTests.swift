@@ -24,7 +24,7 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     #expect(sections.map(\.count) == [1, 2, 1])
     let waiting = sections[1].rows
     #expect(waiting.map(\.mark) == [.ciRunning, .ciPassing])
-    #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev · CI not green yet", "o/r #3 · into dev · Changes requested"])
+    #expect(waiting.map(\.subtitle) == ["o/r #2 · into dev · CI running", "o/r #3 · into dev · Changes requested"])
     // Ready and draft rows have no reason; a draft is grey and has no approvals mark.
     #expect(sections[0].rows[0].subtitle == "o/r #1 · into dev")
     #expect(sections[2].rows[0].dimmed && sections[2].rows[0].approvals == nil && sections[2].rows[0].mark == .ciNone)
@@ -50,6 +50,8 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     let sections = PRList.dryRun(plan, config: c, error: nil, at: t0)
     #expect(sections.map(\.title) == ["Would merge", "Would approve", "Skipped"])
     #expect(sections.map(\.note) == [nil, "Auto approve is off", nil])
+    // The note of a function that is off opens its Settings page.
+    #expect(sections.map(\.noteTarget) == [nil, "auto-approve", nil])
     #expect(sections[0].rows[0].mark == .wouldMerge && sections[0].rows[0].subtitle == "o/r #1 · into dev · squash, delete branch")
     #expect(sections[1].rows[0].mark == .wouldApproveOff && sections[1].rows[0].subtitle == "acme/web #5 · bob · no checks")
     #expect(sections[2].folded && sections[2].rows[0].subtitle == "o/r #2 · Needs approval")
@@ -101,6 +103,34 @@ private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord
     let s = PRList.activity(summary(4, counts: [.approved: 1]), actions: [old], when: "x")
     #expect(s.rows[0].title == "acme/api #7" && s.rows[0].subtitle == "approved https://github.com/acme/api/pull/7 (alice)")
     #expect(s.rows[0].mark == .approved)
+}
+
+private func pass(_ id: Int64, minute: Double, running: Bool = false, error: String? = nil) -> PassSummary {
+    let at = t0.addingTimeInterval(minute * 60)
+    return PassSummary(id: id, started: at, finished: running ? nil : at.addingTimeInterval(2), source: .app, trigger: .schedule,
+                       dryRun: false, error: error, counts: [:])
+}
+
+@Test func activityGroupsPassesInARowThatOnlySkipped() {
+    let skip = record(.skip(url: URL(string: "https://github.com/acme/web/pull/9")!, who: "bob", reason: "draft", title: "Fix typo"))
+    let merge = record(.merge(pr(1), arguments: []))
+    // Newest first: a merge, three skip-only passes, a pass error, a lone skip-only pass, a running pass.
+    let passes: [(pass: PassSummary, actions: [ActionRecord])] = [
+        (pass(7, minute: 7), [merge, skip]), (pass(6, minute: 6), [skip, skip]), (pass(5, minute: 5), [skip]),
+        (pass(4, minute: 4), []), (pass(3, minute: 3, error: "not signed in"), []), (pass(2, minute: 2), [skip]),
+        (pass(1, minute: 1, running: true), [skip]),
+    ]
+    let sections = PRList.activity(passes: passes, when: { "w\(Int($0.timeIntervalSince(t0) / 60))" },
+                                   time: { "t\(Int($0.timeIntervalSince(t0) / 60))" })
+    #expect(sections.map(\.id) == ["pass 7", "passes 4", "pass 3", "pass 2", "pass 1"])
+    let group = sections[1]
+    #expect(group.title == "w4 to t6" && group.note == "3 passes, nothing to do" && group.folded && group.foldedRows.isEmpty)
+    #expect(group.rows.map(\.title) == ["t6 · Schedule", "t5 · Schedule", "t4 · Schedule"])
+    #expect(group.rows.map(\.subtitle) == ["2 skipped", "1 skipped", "Nothing to do"])
+    #expect(group.rows.allSatisfy { $0.mark == .skipped && $0.url == nil && $0.time == nil })
+    // A lone skip-only pass and a running pass stay normal sections.
+    #expect(sections[3].title == "w2 · Schedule" && sections[3].foldedRows.count == 1)
+    #expect(sections[4].note == "Running")
 }
 
 @Test func searchKeepsMatchingRowsAndCountsThem() {

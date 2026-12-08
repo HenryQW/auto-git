@@ -38,7 +38,9 @@ final class ActivityModel {
         do {
             let s = try store.get()
             let passes = try s.passes(limit: Self.limit, dryRun: scope == .dryRuns)
-            sections = try passes.map { PRList.activity($0, actions: try s.actions(passID: $0.id), when: Self.when.string(from: $0.started)) }
+            let records = try passes.map { (pass: $0, actions: try s.actions(passID: $0.id)) }
+            sections = PRList.activity(passes: records, when: { Self.when.string(from: $0) },
+                                       time: { $0.formatted(date: .omitted, time: .shortened) })
             passCount = passes.count
             error = nil
         } catch {
@@ -56,7 +58,8 @@ final class ActivityModel {
     }()
 }
 
-/// Activity (D15): one section a pass, with its time, trigger and counts; skips fold. Scope: Live or Dry Runs.
+/// Activity (D15): one section a pass, with its time, trigger and counts; skips fold, and passes in a row that only
+/// skipped share one folded section (D23). Scope: Live or Dry Runs.
 struct ActivityPage: View {
     @Bindable var model: ActivityModel
     let list: PRListState

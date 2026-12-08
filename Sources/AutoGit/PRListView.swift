@@ -32,9 +32,13 @@ final class PRListState {
     }
 }
 
-/// A page's own item in the row menu, after Open on GitHub and Copy Link.
+/// A page's own item in the row menu, after Open on GitHub and Copy Link. With a symbol it is also an icon button at
+/// the row's trailing end while the pointer is on the row or the row is selected (LST-3); with a shortcut, the key runs
+/// it on the selected row.
 struct RowCommand: Identifiable {
     let title: String
+    var symbol: String?
+    var shortcut: KeyboardShortcut?
     let action: () -> Void
     var id: String { title }
 }
@@ -51,12 +55,16 @@ struct PRListView<Empty: View>: View {
     @Bindable var state: PRListState
     private let empty: Empty
     private let commands: (PRRow) -> [RowCommand]
+    /// Opens the page that a section note links to (`PRSection.noteTarget`).
+    private let openNote: ((String) -> Void)?
     @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
 
     init(title: String, subtitle: String, sections: [PRSection], state: PRListState,
-         commands: @escaping (PRRow) -> [RowCommand] = { _ in [] }, @ViewBuilder empty: () -> Empty) {
+         commands: @escaping (PRRow) -> [RowCommand] = { _ in [] }, openNote: ((String) -> Void)? = nil,
+         @ViewBuilder empty: () -> Empty) {
         self.commands = commands
+        self.openNote = openNote
         self.title = title
         self.subtitle = subtitle
         self.sections = sections
@@ -87,6 +95,15 @@ struct PRListView<Empty: View>: View {
                 .opacity(0)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
+            // The selected row's commands that have a key (Rerun Failed Jobs, Command-Shift-R), the same way.
+            ForEach((selected(shown).map(commands) ?? []).filter { $0.shortcut != nil }) { c in
+                Button(c.title, action: c.action)
+                    .keyboardShortcut(c.shortcut)
+                    .focusable(false)
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -121,23 +138,79 @@ struct PRListView<Empty: View>: View {
     /// A section's header and, unless it is folded, its rows and its fold line. A click on the header folds it.
     @ViewBuilder
     private func section(_ s: PRSection) -> some View {
+        if let note = s.note, let target = s.noteTarget, let openNote {
+            linkHeader(s, note: note) { openNote(target) }
+        } else {
+            header(s)
+        }
+        if !state.isFolded(s) {
+            ForEach(s.rows) { row($0) }
+            if !s.foldedRows.isEmpty {
+                // A search shows every match, so its fold line would do nothing and count rows that do not show.
+                if state.query.isEmpty { foldLine(s) }
+                if state.isOpen(s) { ForEach(s.foldedRows) { row($0) } }
+            }
+        }
+    }
+
+    /// A header whose note is a link ("Auto approve is off" opens Auto Approve). The link is beside the fold button, not
+    /// in it; when both do not fit one line, the link moves under the title (D20).
+    private func linkHeader(_ s: PRSection, note: String, open: @escaping () -> Void) -> some View {
+        let hoverID = "note " + s.id
+        let link = Button(note, action: open)
+            .buttonStyle(.link)
+            .font(.caption)
+            .fixedSize()
+            .background {
+                // Outside the layout, so the link stays aligned with the title.
+                RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(state.hovered == hoverID ? 0.08 : 0)).padding(-2)
+            }
+            .onHover { state.hover(hoverID, $0) }
+            .help("Open the Settings page to turn it on")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                foldButton(s, withNote: false)
+                link.padding(.trailing, 8)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                foldButton(s, withNote: false)
+                // 8 pt inset, 16 pt chevron and 8 pt gap: the link starts under the title.
+                link.padding(.leading, 32)
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    /// A header with a plain note, all in one fold button.
+    private func header(_ s: PRSection) -> some View {
+        foldButton(s, withNote: true).padding(.top, 12)
+    }
+
+    /// The fold button: the chevron, the title and the count, and the note when `withNote` (else the note is a link
+    /// beside it).
+    private func foldButton(_ s: PRSection, withNote: Bool) -> some View {
         let folded = state.isFolded(s), hoverID = "section " + s.id
-        Button {
+        return Button {
             state.toggled.formSymmetricDifference([s.id])
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(folded ? 0 : 90)).frame(width: 16)
-                // At narrow widths the note moves under the title, so neither is cut.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        sectionTitle(s)
-                        Spacer(minLength: 8)
-                        sectionNote(s)
+                if withNote {
+                    // At narrow widths the note moves under the title, so neither is cut.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            sectionTitle(s)
+                            Spacer(minLength: 8)
+                            sectionNote(s)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            sectionTitle(s)
+                            sectionNote(s)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        sectionTitle(s)
-                        sectionNote(s)
-                    }
+                } else {
+                    sectionTitle(s)
+                    Spacer(minLength: 8)
                 }
             }
             .font(.caption.weight(.semibold))
@@ -149,22 +222,13 @@ struct PRListView<Empty: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(.top, 12)
         .onHover { state.hover(hoverID, $0) }
         .help(folded ? "Show the rows" : "Hide the rows")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([s.title, s.count.map(String.init), s.note].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([s.title, s.count.map(String.init), withNote ? s.note : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(folded ? "Folded" : "Unfolded")
         .accessibilityAddTraits([.isHeader, .isButton])
         .accessibilityAction { state.toggled.formSymmetricDifference([s.id]) }
-        if !folded {
-            ForEach(s.rows) { row($0) }
-            if !s.foldedRows.isEmpty {
-                // A search shows every match, so its fold line would do nothing and count rows that do not show.
-                if state.query.isEmpty { foldLine(s) }
-                if state.isOpen(s) { ForEach(s.foldedRows) { row($0) } }
-            }
-        }
     }
 
     private func sectionTitle(_ s: PRSection) -> some View {
@@ -208,7 +272,7 @@ struct PRListView<Empty: View>: View {
     /// A row: a click selects it, a double-click opens it. Selection is the accent fill; hover is the grey fill.
     private func row(_ row: PRRow) -> some View {
         let selected = state.selection == row.id, hovered = state.hovered == row.id
-        return PRRowView(row: row, state: state)
+        return PRRowView(row: row, state: state, commands: commands(row).filter { $0.symbol != nil })
             .padding(.leading, 24)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -249,7 +313,7 @@ struct PRListView<Empty: View>: View {
         let own = commands(row)
         if !own.isEmpty {
             Divider()
-            ForEach(own) { c in Button(c.title, action: c.action) }
+            ForEach(own) { c in Button(c.title, action: c.action).keyboardShortcut(c.shortcut) }
         }
     }
 
@@ -282,10 +346,17 @@ private struct SearchFocus: ViewModifier {
 
 /// Rounds row anatomy: the mark, the title (body, medium) and the subtitle (caption, secondary), then the time (caption2
 /// monospaced) and the grey marks under it. At narrow widths the time and the marks move under the text, in one line.
+/// The commands with a symbol show as icon buttons at the end of the text while the pointer is on the row or the row is
+/// selected; the text gives them room, so the time keeps its column.
 struct PRRowView: View {
     let row: PRRow
     let state: PRListState
+    var commands: [RowCommand] = []
     @Environment(\.backgroundProminence) private var prominence
+
+    private var showsCommands: Bool {
+        !commands.isEmpty && (state.hovered == row.id || state.selection == row.id)
+    }
 
     var body: some View {
         // The mark centres on the middle of the title's capitals, not on its baseline.
@@ -339,7 +410,18 @@ struct PRRowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        // 20 pt a button, 4 pt between them, 8 pt before them.
+        .padding(.trailing, showsCommands ? CGFloat(commands.count * 24 + 4) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .trailing) {
+            if showsCommands {
+                HStack(spacing: 4) {
+                    ForEach(commands) { c in
+                        if let symbol = c.symbol { RowCommandButton(command: c, symbol: symbol, hoverID: row.id + " " + c.title, state: state) }
+                    }
+                }
+            }
+        }
     }
 
     private var metadata: some View {
@@ -400,6 +482,29 @@ private struct IssueMark: View {
             }
             .help("Open \(issue.key) in Linear")
             .accessibilityLabel("Linear issue \(issue.key)")
+    }
+}
+
+/// A row command as an icon button (LST-3): the grey hover fill, its title as the tooltip and the VoiceOver name.
+private struct RowCommandButton: View {
+    let command: RowCommand
+    let symbol: String
+    let hoverID: String
+    let state: PRListState
+
+    var body: some View {
+        Button(action: command.action) {
+            Image(systemName: symbol)
+                .frame(width: 20, height: 20)
+                .background(Color.primary.opacity(state.hoveredMark == hoverID ? 0.08 : 0), in: .rect(cornerRadius: 4))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside { state.hoveredMark = hoverID } else if state.hoveredMark == hoverID { state.hoveredMark = nil }
+        }
+        .help(command.title)
+        .accessibilityLabel(command.title)
     }
 }
 

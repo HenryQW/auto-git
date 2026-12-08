@@ -401,7 +401,9 @@ struct PRRowView: View {
                     Spacer(minLength: 4)
                     metadata
                 }
-                .frame(minWidth: 300, maxWidth: .infinity, alignment: .leading)
+                // ViewThatFits measures the ideal width, and a title's ideal width is all of its text: without an ideal width
+                // here, a long title would take the narrow layout in a wide window, and its buttons would leave their slots.
+                .frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     text
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

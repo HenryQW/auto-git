@@ -291,13 +291,12 @@ struct PRRowView: View {
         // The mark centres on the middle of the title's capitals, not on its baseline.
         let capMiddle = NSFont.preferredFont(forTextStyle: .body).capHeight / 2
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            // Every mark fits the 12 pt column; a wide symbol (Skipped) would push into the title.
             Image(systemName: row.mark.symbol)
-                .resizable()
-                .scaledToFit()
-                .fontWeight(.semibold)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(prominence == .increased ? .white : row.mark.tone.color)
-                .frame(width: 12, height: 12)
+                // A symbol wider than the 12 pt column (Skipped) shrinks to fit, so it never pushes into the title.
+                .scaleEffect(Self.fit(row.mark.symbol))
+                .frame(width: 12)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capMiddle }
                 .help(row.mark.name)
             ViewThatFits(in: .horizontal) {
@@ -317,6 +316,13 @@ struct PRRowView: View {
                 }
             }
         }
+    }
+
+    /// The scale that fits a mark in 12 pt at its caption size: 1 for every symbol that already fits.
+    private static func fit(_ symbol: String) -> CGFloat {
+        let config = NSImage.SymbolConfiguration(pointSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .semibold)
+        let width = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)?.size.width ?? 0
+        return width > 12 ? 12 / width : 1
     }
 
     private var text: some View {

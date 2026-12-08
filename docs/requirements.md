@@ -70,7 +70,7 @@ Rules:
 ## LST: Shared list
 
 - **LST-1** (user) My PRs, Dry Run and Activity use one list view: the toolbar title and subtitle, a search field (Command-F; no match shows the native search empty state), the page's one primary action; sections whose header (a chevron, a tracked caption title, a count or a note) folds them on a click. When the header does not fit one line, the note moves under the title. While a search runs, the matching rows behind a fold line show without the fold line.
-- **LST-2** (user) Rows follow the Rounds anatomy: a state mark that fits a 12 pt box at 40 pt, the title (body, medium, one line) at 60 pt, the subtitle (caption, secondary; two lines for an error), the time (caption2, monospaced) and grey marks under it. At narrow widths the time and the marks move under the subtitle, in one line at the leading edge. Colour is only on the mark (DESIGN.md P4); hover is a grey fill (primary at 8 %); selection is the accent with white text.
+- **LST-2** (user) Rows follow the Rounds anatomy: a 12 pt state mark at 40 pt (a wider symbol shrinks to fit), the title (body, medium, one line) at 60 pt, the subtitle (caption, secondary; two lines for an error), the time (caption2, monospaced) and grey marks under it. At narrow widths the time and the marks move under the subtitle, in one line at the leading edge. Colour is only on the mark (DESIGN.md P4); hover is a grey fill (primary at 8 %); selection is the accent with white text.
 - **LST-3** (user) A click selects a row and the arrow keys move the selection. Return or a double-click opens the PR; Command-C copies its link. The row menu has Open on GitHub, Copy Link and Open <key> in Linear, then the page's own items (PRS-6).
 
 ## DRY: Dry Run

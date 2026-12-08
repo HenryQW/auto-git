@@ -17,6 +17,12 @@ final class SettingsModel {
     let mergeBases = ListEditorModel()
     /// Open at login, from the system's login item record for this app.
     var openAtLogin = false
+    /// The open PR count next to the menu bar icon (MNU-2). Applies at once and is kept across launches; demo mode shows
+    /// it and saves nothing.
+    var showPRCount = Demo.isOn || UserDefaults.standard.bool(forKey: SettingsModel.prCountKey) {
+        didSet { if !Demo.isOn { UserDefaults.standard.set(showPRCount, forKey: Self.prCountKey) } }
+    }
+    private static let prCountKey = "showPRCount"
 
     var isDirty: Bool { fields != saved }
 
@@ -180,6 +186,9 @@ struct SettingsView: View {
             }
             Toggle(isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) })) {
                 described("Open at login", "Passes run only while Auto Git is open.")
+            }
+            Toggle(isOn: $model.showPRCount) {
+                described("Show open PRs in the menu bar", "Shows the count next to the icon.")
             }
         }
     }

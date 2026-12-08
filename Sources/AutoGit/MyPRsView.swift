@@ -26,9 +26,14 @@ final class PRsModel {
     }
 
     var menuText: String {
-        if error != nil || (github.map { !$0.isSignedIn } ?? false) { return "cannot load" }
+        if cannotLoad { return "cannot load" }
         return updated == nil ? "loading" : GitHubData.countsText(prs)
     }
+
+    /// The count next to the menu bar icon (MNU-2); nil while the PRs are not known, so it never shows a false zero.
+    var openCount: Int? { cannotLoad || updated == nil ? nil : prs.count }
+
+    private var cannotLoad: Bool { error != nil || (github.map { !$0.isSignedIn } ?? false) }
 
     /// One `gh api graphql` call without the approve search; reads only.
     func refresh() async {

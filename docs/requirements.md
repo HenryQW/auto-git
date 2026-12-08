@@ -37,7 +37,7 @@ Rules:
 
 ## SET: Settings
 
-- **SET-1** (user) Settings is four pages of the Auto Git window: General (Schedule, Open at login), Auto Approve and Auto Merge (each with an enabled switch), and Linear. Command-comma and Settings… open General (WIN-3).
+- **SET-1** (user) Settings is four pages of the Auto Git window: General (Schedule, Open at login, Show open PRs in the menu bar), Auto Approve and Auto Merge (each with an enabled switch), and Linear. Command-comma and Settings… open General (WIN-3).
 - **SET-2** (user) Save writes `config.json` atomically, sectioned, and keeps unknown keys; a flat (old) file reads as the approve section.
 - **SET-3** (user) Logins are trimmed, use the GitHub login characters, and have no duplicates (case-insensitive).
 - **SET-4** (user) Each Settings page starts with its title (20 pt, semibold) and one callout line in the secondary colour on what the page is for. Each setting row shows its name and, under it, an explanation in the secondary colour that fits one line at the first window size. The labels beside a control share one maximum width (240 pt), so labels and controls read as two columns; a list shows its name and explanation above the list at the full width. An empty list shows "No <list name>" in the secondary colour. The page title and the rows start at 40 pt, as the list sections do (LST-2).
@@ -82,3 +82,4 @@ Rules:
 ## MNU: Menu
 
 - **MNU-1** (user) The menu bar menu shows the GitHub account, the state and the last pass, then one Start or Stop item whose title changes, Run Now, Dry Run (runs one and opens Dry Run), "My PRs: <counts>" (opens My PRs), Activity, Settings… (Command-comma) and Quit. Its items have no colour.
+- **MNU-2** (user) The General setting "Show open PRs in the menu bar" (off by default, applies at once, kept across launches in user defaults) shows the count of the user's open PRs after the menu bar icon, in monospaced digits with no colour (D18). The count shows only when the PRs are known (PRS-5): not before the first load and not while gh or the record fails. VoiceOver reads it as "N open PRs". Demo mode shows it.

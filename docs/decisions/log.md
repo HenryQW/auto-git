@@ -103,3 +103,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - A list setting (authors, owners, branches, team keys) shows its name and explanation as the first row of its group, above the list, in place of a section header and footer.
   - Pass every is a number field with a stepper, as in Rounds: 1 min steps to 1440 are slow with arrows only. The value stays in 1 to 1440.
   - The demo scenes of the Settings pages are `general`, `auto-approve`, `auto-merge` and `linear`; `settings` is gone. A scene opens General through Settings… and then selects its page in the sidebar.
+
+## D18: Open PR count in the menu bar
+
+- Question (2026-12-08): what shows next to the menu bar icon when the user asks to see the open PRs there (mockups A, B, C in `.context/mockups/menubar.html`)?
+- Choice: A (Henry picked it). The open PR count only, for example "5": the shortest label, one fact, the same number as the My PRs badge. A switch on the General page, off by default. It is a display preference, so it lives in user defaults and applies at once, as Open at login does, not in `config.json`. Rejected: B (open count and a failing count with a cross; the item changes width when CI fails), C ("2/5", ready of open; a fraction needs a second read).

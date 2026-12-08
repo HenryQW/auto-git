@@ -122,6 +122,9 @@ final class AppModel {
         return isOn ? "checkmark.seal.fill" : "seal"
     }
 
+    /// The open PR count next to the icon, when the setting is on and the count is known (MNU-2).
+    var menuBarCount: Int? { settings.showPRCount ? prs.openCount : nil }
+
     var statusText: String {
         guard isOn else { return "Stopped" }
         if passRunning { return "Running, pass in progress" }
@@ -267,7 +270,12 @@ struct AutoGitApp: App {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
-            Image(systemName: model.symbol).accessibilityLabel("Auto Git: \(model.statusText)")
+            // The status item shows the image, then the text (MNU-2).
+            HStack {
+                Image(systemName: model.symbol)
+                if let count = model.menuBarCount { Text("\(count)").monospacedDigit() }
+            }
+            .accessibilityLabel("Auto Git: \(model.statusText)" + (model.menuBarCount.map { ", \($0) open PRs" } ?? ""))
         }
         // Every list and setting is in one window with a sidebar (D15). Settings is a page of it, not a scene.
         Window("Auto Git", id: WindowModel.id) {

@@ -32,6 +32,13 @@ final class PRListState {
     }
 }
 
+/// A page's own item in the row menu, after Open on GitHub and Copy Link.
+struct RowCommand: Identifiable {
+    let title: String
+    let action: () -> Void
+    var id: String { title }
+}
+
 /// The one list view of My PRs, Dry Run and Activity (D15): the toolbar's title, subtitle and search (the page adds its
 /// one primary action), sections that fold, and rows that select (arrow keys), open (Return or double-click), copy
 /// their link (Command-C) and have a row menu. Edges as in Rounds: 16 pt for the chevron, 40 pt for the section name and
@@ -43,10 +50,13 @@ struct PRListView<Empty: View>: View {
     let sections: [PRSection]
     @Bindable var state: PRListState
     private let empty: Empty
+    private let commands: (PRRow) -> [RowCommand]
     @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
 
-    init(title: String, subtitle: String, sections: [PRSection], state: PRListState, @ViewBuilder empty: () -> Empty) {
+    init(title: String, subtitle: String, sections: [PRSection], state: PRListState,
+         commands: @escaping (PRRow) -> [RowCommand] = { _ in [] }, @ViewBuilder empty: () -> Empty) {
+        self.commands = commands
         self.title = title
         self.subtitle = subtitle
         self.sections = sections
@@ -235,6 +245,11 @@ struct PRListView<Empty: View>: View {
         }
         ForEach(row.issues, id: \.key) { issue in
             Button("Open \(issue.key) in Linear") { NSWorkspace.shared.open(issue.url) }
+        }
+        let own = commands(row)
+        if !own.isEmpty {
+            Divider()
+            ForEach(own) { c in Button(c.title, action: c.action) }
         }
     }
 

@@ -50,6 +50,22 @@ final class PRsModel {
         apply(await GitHub.fetch(config: c, withApprove: false, bodies: bodies), config: c)
     }
 
+    /// A PR with failing CI, which the row menu can rerun (PRS-6).
+    func failingPR(_ row: PRRow) -> PullRequest? {
+        prs.first { $0.url == row.url && $0.ci == .failing }
+    }
+
+    /// Rerun Failed Jobs, then a refresh, so the CI mark shows the new runs. GitHub starts them a few seconds after
+    /// the request.
+    func rerunFailedJobs(_ pr: PullRequest) async {
+        if let error = await GitHub.rerunFailedJobs(pr) {
+            showAlert("Could Not Rerun Failed Jobs", error)
+            return
+        }
+        try? await Task.sleep(for: .seconds(5))
+        await refresh()
+    }
+
     /// Takes the result of a fetch: from a refresh, or from a pass, which asks for the same PRs.
     func apply(_ f: GitHub.Fetch, config c: ConfigFields) {
         config = c
@@ -77,7 +93,10 @@ struct MyPRsPage: View {
         // A gh problem (GH-2) takes the place of the list, also over the PRs of the last save.
         let problem = model.github.flatMap { $0.isSignedIn ? nil : $0 }
         PRListView(title: "My PRs", subtitle: model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "",
-                   sections: problem == nil ? PRList.myPRs(model.prs, config: model.config) : [], state: list) {
+                   sections: problem == nil ? PRList.myPRs(model.prs, config: model.config) : [], state: list,
+                   commands: { row in
+                       model.failingPR(row).map { pr in [RowCommand(title: "Rerun Failed Jobs") { Task { await model.rerunFailedJobs(pr) } }] } ?? []
+                   }) {
             if let problem {
                 GitHubProblemView(state: problem)
             } else if model.updated == nil && model.error == nil {

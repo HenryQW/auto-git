@@ -98,7 +98,32 @@ enum GitHub {
         return f
     }
 
-    /// Runs one write (`gh pr review` or `gh pr merge`). Returns the error text, or nil.
+    /// Rerun Failed Jobs (PRS-6): one `gh run list`, then one `gh run rerun --failed` for each failed run. Returns the
+    /// error text, or nil.
+    static func rerunFailedJobs(_ pr: PullRequest) async -> String? {
+        if Demo.isOn { return "Demo mode writes nothing to GitHub." }
+        let env = environment
+        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
+            return "gh is not installed."
+        }
+        do {
+            let r = try await Shell.run(gh, Rerun.listArguments(pr), env: env)
+            guard r.status == 0 else { return "status \(r.status): \(String(r.message.prefix(300)))" }
+            let runs = try Rerun.failedRuns(Data(r.out.utf8))
+            guard !runs.isEmpty else {
+                return "\(pr.repo) #\(pr.number) has no failed GitHub Actions run on its last commit. The failed check comes from another service; rerun it there."
+            }
+            var errors: [String] = []
+            for run in runs {
+                if let e = await write(gh, Rerun.arguments(pr, run: run)) { errors.append("Run \(run): \(e)") }
+            }
+            return errors.isEmpty ? nil : errors.joined(separator: "\n")
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Runs one write (`gh pr review`, `gh pr merge` or `gh run rerun`). Returns the error text, or nil.
     static func write(_ gh: String, _ args: [String]) async -> String? {
         if Demo.isOn { return "Demo mode writes nothing to GitHub." }
         do {

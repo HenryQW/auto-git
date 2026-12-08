@@ -121,3 +121,8 @@ private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
     #expect(GitHubData.query(withApprove: false, withBodies: true).contains("body"))
     #expect(!GitHubData.query(withApprove: false, withBodies: false).contains("body"))
 }
+
+@Test func rerunTakesOnlyFailedRunsOfTheHeadCommit() throws {
+    let json = #"[{"databaseId":1,"conclusion":"failure"},{"databaseId":2,"conclusion":"success"},{"databaseId":3,"conclusion":""},{"databaseId":4,"conclusion":"timed_out"},{"databaseId":5,"conclusion":"cancelled"},{"databaseId":6,"conclusion":"skipped"}]"#
+    #expect(try Rerun.failedRuns(Data(json.utf8)) == [1, 4, 5])
+}

@@ -129,3 +129,12 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - Every row mark fits a 12 pt box: the Skipped symbol was wider and pushed into the title.
   - A Dry Runs header shows only its time: every pass in that scope is a dry run.
   - Kept: at the 600 pt minimum width the toolbar folds the search field into a button, as on My PRs; that is the system toolbar.
+
+## D21: Rerun Failed Jobs, and marks at their own size
+
+- Question (2026-12-08): Henry asked for a row menu item on My PRs that reruns all failed jobs of a failed PR, and to fix the open points of D20.
+- Choice:
+  - Rerun Failed Jobs is in the row menu of a PR with failing CI only. It lists the runs of the head commit (`gh run list --commit`) and reruns each failed, timed-out or cancelled one with `gh run rerun --failed`: the same as GitHub's "Re-run failed jobs" button, one call per run. Then My PRs refreshes after 5 s, the time GitHub needs to start the jobs, so the mark shows them running. A failed check from another CI service cannot be rerun with `gh`; the alert says so.
+  - Rejected: rerun whole runs (passing jobs would run again); a toolbar button for all failing PRs (one PR at a time keeps the effect clear; Henry asked for the row menu).
+  - Row marks keep their caption size; only a symbol wider than 12 pt shrinks to fit (D20 made every mark 12 pt, which made the checkmarks heavier).
+  - The search field that folds into a button at the 600 pt minimum width stays: it folds on Dry Run too, with only one toolbar button, so it is the system toolbar's width rule, not a control that takes its room.

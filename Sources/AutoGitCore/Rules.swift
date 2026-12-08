@@ -118,19 +118,33 @@ public enum MergeBlock: Equatable, Sendable {
 }
 
 public enum MergeRules {
-    /// The first condition that blocks a merge, or nil when the PR can merge. In order: not a draft; base in the merge
+    /// The condition that blocks a merge, or nil when the PR can merge. A draft is always `.draft`. Else, of every
+    /// condition that holds, the one the user must act on first (MRG-3): a failure, then the user's move, then work in
+    /// progress, then waiting on others (the colours of LST-4); with the same colour, this order: base in the merge
     /// bases; CI green; review decision APPROVED; merge state CLEAN; no unresolved review thread; the required label,
-    /// when one is set; a known merge method.
+    /// when one is set; a known merge method. The order changes only the reason, never whether the PR merges.
     public static func block(_ pr: PullRequest, settings s: MergeSettings) -> MergeBlock? {
         if pr.isDraft { return .draft }
-        if !s.bases.contains(pr.base) { return .base(pr.base) }
-        if let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.allowWithoutChecks) { return block }
-        if pr.reviewDecision != "APPROVED" { return .notApproved(pr.reviewDecision) }
-        if pr.mergeStateStatus != "CLEAN" { return .mergeState(pr.mergeStateStatus) }
-        if pr.unresolvedThreads > 0 { return .unresolvedThreads(pr.unresolvedThreads) }
-        if !s.requireLabel.isEmpty && !pr.labels.contains(s.requireLabel) { return .missingLabel(s.requireLabel) }
-        if methodFlag(pr, settings: s) == nil { return .unknownMethod(method(pr, settings: s)) }
-        return nil
+        var all: [MergeBlock] = []
+        if !s.bases.contains(pr.base) { all.append(.base(pr.base)) }
+        if let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.allowWithoutChecks) { all.append(block) }
+        if pr.reviewDecision != "APPROVED" { all.append(.notApproved(pr.reviewDecision)) }
+        if pr.mergeStateStatus != "CLEAN" { all.append(.mergeState(pr.mergeStateStatus)) }
+        if pr.unresolvedThreads > 0 { all.append(.unresolvedThreads(pr.unresolvedThreads)) }
+        if !s.requireLabel.isEmpty && !pr.labels.contains(s.requireLabel) { all.append(.missingLabel(s.requireLabel)) }
+        if methodFlag(pr, settings: s) == nil { all.append(.unknownMethod(method(pr, settings: s))) }
+        // `min` keeps the first of equal ranks, so the list order decides within a colour.
+        return all.min { urgency($0) < urgency($1) }
+    }
+
+    /// Lower acts first: failed, the user's move, running, then everything else.
+    static func urgency(_ b: MergeBlock) -> Int {
+        switch RowMark.Tone(reason: b.text) {
+        case .failed: 0
+        case .needsUser: 1
+        case .running: 2
+        default: 3
+        }
     }
 
     /// The per-repo setting, else the repo's default merge method for the user.

@@ -209,3 +209,9 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - "min" no longer touches the stepper.
   - Demo: the waiting PRs have the merge state GitHub reports for them (BLOCKED), so Merge does not show where it cannot happen; `--demo-open` also opens sections that start folded (Skipped).
 - Not changed: the counts in a pass header stay the pass's counts during a search (they describe the pass, not the matches); the first week bar of Merged can hold part of a week (noted, no rule broken); the gap between the Merged range picker and Refresh differs between captures (cause not found).
+
+## D29: The reason that needs action first
+
+- Question (2026-12-08): Henry saw a PR with merge conflicts show "Needs approval". Which reason shows when several block a merge?
+- Cause: the merge rule returned the first condition in a fixed list, and the review decision came before the merge state.
+- Choice: the rule collects every condition that holds and shows the one the user must act on first, by its LST-4 tone: red (CI failing, merge conflicts), then orange (behind base, changes requested, threads, label), then blue (CI running), then grey (needs approval, base not in merge bases). Within a tone the MRG-1 list order stays. A draft is always "draft". Only the reason changes; a PR merges only when no condition holds, as before. On live data it changed three PRs from "needs approval" or the base note to "merge conflicts".

@@ -33,7 +33,7 @@ Rules:
 
 - **MRG-1** (user) Off by default. Merges only the user's own open PRs when all hold: not a draft; base in `merge.bases` (default dev, develop; never staging, master or main by default, and Settings warns when one is added); CI green (no checks is not green unless `merge.allow_without_checks`); `reviewDecision` APPROVED; `mergeStateStatus` CLEAN; no unresolved review thread; `merge.require_label` when set.
 - **MRG-2** (user) Merge with `gh pr merge --match-head-commit <sha>` and the repo's default method unless `merge.method` names one for the repo. Never `--admin`. `--delete-branch` only with `merge.delete_branch`.
-- **MRG-3** (user) My PRs shows a PR that can merge in the Ready to merge section, and the first blocking condition of each Waiting row as a reason chip after its subtitle, in plain words ("Needs approval", "Behind base"), with the tone of LST-4. CI that is not green says why, from the rollup state: FAILURE or ERROR "CI failing", PENDING or EXPECTED "CI running", no checks "No checks"; the approve function's skip reason uses the same words (D23).
+- **MRG-3** (user) My PRs shows a PR that can merge in the Ready to merge section, and the blocking condition that the user must act on first of each Waiting row as a reason chip after its subtitle (of all that hold: red before orange, orange before blue, blue before grey in the LST-4 tones; with the same tone, the order of MRG-1, so "Merge conflicts" shows before "Needs approval"; D29), in plain words ("Needs approval", "Behind base"), with the tone of LST-4. CI that is not green says why, from the rollup state: FAILURE or ERROR "CI failing", PENDING or EXPECTED "CI running", no checks "No checks"; the approve function's skip reason uses the same words (D23).
 
 ## SET: Settings
 
@@ -46,7 +46,7 @@ Rules:
 
 ## PRS: My PRs
 
-- **PRS-1** (user) My PRs lists the user's open PRs in the sections Ready to merge, Waiting and Drafts (from the merge rules), newest update first in each. A row shows the CI mark, the title, the repo and number, the base branch, the first blocking condition (MRG-3), the age and the approvals; a draft has a grey title and no approvals mark.
+- **PRS-1** (user) My PRs lists the user's open PRs in the sections Ready to merge, Waiting and Drafts (from the merge rules), newest update first in each. A row shows the CI mark, the title, the repo and number, the base branch, the blocking condition (MRG-3), the age and the approvals; a draft has a grey title and no approvals mark.
 - **PRS-2** (user) Rows of the shared list (LST-2). The CI mark: a green dot passing, a red cross failing, a blue dotted ring running, a grey ring no checks.
 - **PRS-4** (user) Each row shows up to 3 Linear keys under its age as grey marks that open `https://linear.app/<linear_workspace>/issue/<KEY>`; with no workspace (the default) no keys show. Keys come from the title, then the head branch (case-insensitive), then the body; no duplicates; matches in non-Linear URLs and denied prefixes (UTF, SHA, ISO and similar) do not count; a non-empty `linear_team_keys` limits the teams.
 - **PRS-3** (user) Refresh button (Command-R), "Updated <time>" in the subtitle, `gh` errors in plain text. Auto refresh runs when the last fetch (a refresh or a pass) is 5 minutes old, or after a saved setting changes. Opening My PRs refreshes when the data is more than 1 minute old or the last fetch failed.

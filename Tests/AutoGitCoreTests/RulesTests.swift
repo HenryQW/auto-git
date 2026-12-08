@@ -129,3 +129,19 @@ func mergeablePR() -> PullRequest {
 @Test func updateBranchMergesTheBaseAndNeverRebases() {
     #expect(MergeRules.updateBranchArguments(mergeablePR()) == ["pr", "update-branch", "7", "-R", "o/r"])
 }
+
+@Test func theBlockThatTheUserMustActOnComesFirst() {
+    let s = MergeSettings()
+    // Conflicts (red) before a missing review (grey, waiting on others).
+    var pr = mergeablePR(); pr.reviewDecision = "REVIEW_REQUIRED"; pr.mergeStateStatus = "DIRTY"
+    #expect(MergeRules.block(pr, settings: s) == .mergeState("DIRTY"))
+    // Behind base (the user's move) before CI that still runs (blue).
+    pr = mergeablePR(); pr.rollupState = "PENDING"; pr.mergeStateStatus = "BEHIND"
+    #expect(MergeRules.block(pr, settings: s) == .mergeState("BEHIND"))
+    // Same colour: the order of the rule list decides, so CI failing stays before conflicts.
+    pr = mergeablePR(); pr.rollupState = "FAILURE"; pr.mergeStateStatus = "DIRTY"
+    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    // A draft is always a draft: its row is in Drafts and shows no reason.
+    pr = mergeablePR(); pr.isDraft = true; pr.mergeStateStatus = "DIRTY"
+    #expect(MergeRules.block(pr, settings: s) == .draft)
+}

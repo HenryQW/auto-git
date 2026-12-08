@@ -36,6 +36,12 @@ final class SettingsModel {
         didSet { if !Demo.isOn { UserDefaults.standard.set(showPRCount, forKey: Self.prCountKey) } }
     }
     private static let prCountKey = "showPRCount"
+    /// The open PRs as items in the menu bar menu (MNU-3). Applies at once and is kept across launches; demo mode shows
+    /// them and saves nothing.
+    var showPRsInMenu = Demo.isOn || UserDefaults.standard.bool(forKey: SettingsModel.prsInMenuKey) {
+        didSet { if !Demo.isOn { UserDefaults.standard.set(showPRsInMenu, forKey: Self.prsInMenuKey) } }
+    }
+    private static let prsInMenuKey = "showPRsInMenu"
 
     /// Reads config.json again, so a change on disk shows when the window opens. A change on disk clears Undo: an undo
     /// would write over it. Demo mode reads no file.
@@ -294,6 +300,9 @@ struct SettingsView: View {
             }
             Toggle(isOn: $model.showPRCount) {
                 described("Show open PRs in the menu bar", "Shows the count next to the icon.")
+            }
+            Toggle(isOn: $model.showPRsInMenu) {
+                described("Show open PRs in the menu", "Lists them in the menu; a click opens one.")
             }
         }
     }

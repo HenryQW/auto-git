@@ -196,3 +196,14 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
     // A record from before D30 has one reason.
     #expect(Chip.reasons("needs approval") == [Chip("Needs approval", tone: .muted)])
 }
+
+@Test func theMenuShowsReadyThenWaitingUpToTheLimitAndNoDrafts() {
+    let prs = [pr(1), pr(2, rollup: "FAILURE"), pr(3, rollup: "PENDING"), pr(4, draft: true)]
+    let all = PRList.myPRs(prs, config: ConfigFields())
+    let menu = PRList.menu(all)
+    #expect(menu.sections.map(\.title) == ["Ready to merge", "Waiting"] && menu.sections.map(\.rows.count) == [1, 2])
+    #expect(menu.hidden == 1)
+    let short = PRList.menu(all, limit: 2)
+    #expect(short.sections.map(\.rows.count) == [1, 1] && short.hidden == 2)
+    #expect(PRList.menu(PRList.myPRs([pr(4, draft: true)], config: ConfigFields())).sections.isEmpty)
+}

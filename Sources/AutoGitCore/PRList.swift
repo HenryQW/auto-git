@@ -222,6 +222,18 @@ public enum PRList {
         ].filter { !$0.rows.isEmpty }
     }
 
+    /// The open PRs in the menu bar menu (MNU-3): Ready to merge, then Waiting, no drafts, at most `limit` rows in all.
+    /// `hidden` counts the open PRs, drafts included, that the menu leaves out, so "Show All" names the full count.
+    public static func menu(_ sections: [PRSection], limit: Int = 8) -> (sections: [PRSection], hidden: Int) {
+        var left = limit, shown: [PRSection] = []
+        for var s in sections where s.id == "ready" || s.id == "waiting" {
+            s.rows = Array(s.rows.prefix(left))
+            left -= s.rows.count
+            if !s.rows.isEmpty { shown.append(s) }
+        }
+        return (shown, sections.map(\.rows.count).reduce(0, +) - shown.map(\.rows.count).reduce(0, +))
+    }
+
     /// Dry Run: Would merge, Would approve, Skipped (folded), Errors. A function that is off says so once in its
     /// section header, as a link to its Settings page, and its marks are grey. `error` stopped the dry run before any action.
     public static func dryRun(_ plan: [Pass.Action], config c: ConfigFields, error: String?, at: Date) -> [PRSection] {

@@ -123,6 +123,15 @@ enum Demo {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
         }
+        // `--demo-menu`: opens the menu bar menu, so a check can capture it with no click.
+        if CommandLine.arguments.contains("--demo-menu") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                MainActor.assumeIsolated {
+                    func buttons(_ v: NSView) -> [NSStatusBarButton] { (v as? NSStatusBarButton).map { [$0] } ?? v.subviews.flatMap(buttons) }
+                    NSApp.windows.compactMap(\.contentView).flatMap(buttons).first?.performClick(nil)
+                }
+            }
+        }
         guard let scene, let page = Page(rawValue: scene) else { return }
         if page == .dryRun { model.dryRun.run() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

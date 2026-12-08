@@ -349,7 +349,11 @@ struct MenuContent: View {
             model.show(.dryRun, openWindow)
         }
         Divider()
-        item("My PRs: \(model.prs.menuText)", Page.myPRs.symbol) { model.show(.myPRs, openWindow) }
+        if model.settings.showPRsInMenu, model.prs.openCount != nil {
+            openPRs
+        } else {
+            item("My PRs: \(model.prs.menuText)", Page.myPRs.symbol) { model.show(.myPRs, openWindow) }
+        }
         item("Activity", Page.activity.symbol) { model.show(.activity, openWindow) }
         Divider()
         item("Settings…", "gearshape") { model.show(.general, openWindow) }
@@ -357,6 +361,43 @@ struct MenuContent: View {
         Divider()
         item("Quit Auto Git", "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
+
+    /// The open PRs as items (MNU-3): the CI mark, the title, and under it the repo, number and first reason. A click
+    /// opens the PR on GitHub.
+    @ViewBuilder private var openPRs: some View {
+        let menu = PRList.menu(PRList.myPRs(model.prs.prs, config: model.prs.config))
+        ForEach(menu.sections) { s in
+            Section(s.title) {
+                ForEach(s.rows) { r in
+                    Button {
+                        if let url = r.url { NSWorkspace.shared.open(url) }
+                    } label: {
+                        Image(nsImage: Self.mark(r.mark))
+                        Text(Self.cut(r.title))
+                        Text(r.subtitle.components(separatedBy: " · ").first ?? "")
+                    }
+                    .badge(r.reasons.first.map { Text($0.text) })
+                    .accessibilityLabel("\(r.mark.name), \(r.title)")
+                }
+            }
+        }
+        item(menu.hidden > 0 ? "Show All \(model.prs.prs.count) in My PRs" : "Open My PRs", Page.myPRs.symbol) {
+            model.show(.myPRs, openWindow)
+        }
+        .keyboardShortcut("1")
+    }
+
+    /// A row mark in its colour: a menu draws its images as templates (one colour) unless the image says otherwise.
+    private static func mark(_ m: RowMark) -> NSImage {
+        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(hierarchicalColor: m.tone.nsColor))
+        let image = NSImage(systemSymbolName: m.symbol, accessibilityDescription: m.name)?.withSymbolConfiguration(config) ?? NSImage()
+        image.isTemplate = false
+        return image
+    }
+
+    /// A menu does not cut a long title, so the menu would grow to its width.
+    private static func cut(_ s: String) -> String { s.count > 50 ? s.prefix(49) + "…" : s }
 
     /// A menu label row (not clickable) with an icon.
     private func row(_ title: String, _ symbol: String) -> some View {

@@ -618,7 +618,7 @@ extension RowMark.Tone {
     /// The Rounds colour roles (DESIGN.md P4), for marks.
     var color: Color { Color(nsColor: nsColor) }
 
-    private var nsColor: NSColor {
+    var nsColor: NSColor {
         switch self {
         case .running: .systemBlue
         case .ready: .systemGreen

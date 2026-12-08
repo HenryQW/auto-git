@@ -16,7 +16,7 @@ make test
 
 ## Install
 
-1. Run `make cert` one time on each Mac. It adds the `Auto Git Self-Signed` code-signing certificate to your login keychain: from 1Password when you saved it there before, else a new one that it saves to 1Password first (set `OP_VAULT`, and `OP_ACCOUNT` when you have several accounts, in `~/.config/auto-git/signing.env`; `op` needs the 1Password desktop app integration). Every Mac then signs as the same app, so macOS permissions, notifications and login items keep working across builds. macOS asks for your login password. `make app` then uses it.
+1. Run `make cert` one time on each Mac. It adds the `Auto Git Self-Signed` code-signing certificate to your login keychain: from 1Password when you saved it there before, else a new one that it saves to 1Password first (set `OP_VAULT`, and `OP_ACCOUNT` when you have several accounts, in `~/.config/app-signing.env`; `op` needs the 1Password desktop app integration). Every Mac then signs as the same app, so macOS permissions, notifications and login items keep working across builds. macOS asks for your login password. `make app` then uses it.
 2. Run `make install-app`. It builds the app and copies it to `~/Applications`.
 
 ## What is installed where

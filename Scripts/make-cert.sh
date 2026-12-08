@@ -4,14 +4,14 @@
 #   - the item exists in 1Password: import it;
 #   - it does not: make a new identity, save it to 1Password, then import it.
 # `--replace` first deletes the local identity (certificate, key and trust), for one that was never saved.
-# 1Password: `op` with the desktop app integration. The account and vault come from ~/.config/auto-git/signing.env
-# (OP_ACCOUNT, OP_VAULT), so this public repo names neither.
+# 1Password: `op` with the desktop app integration. The account and vault come from ~/.config/app-signing.env
+# (OP_ACCOUNT, OP_VAULT), one file for all of the user's apps, so the public repo names neither.
 set -euo pipefail
 
 NAME="Auto Git Self-Signed"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 ITEM="Auto Git code signing certificate"
-CONFIG="$HOME/.config/auto-git/signing.env"
+CONFIG="$HOME/.config/app-signing.env"
 # System LibreSSL: its default p12 encryption is readable by `security import`.
 OPENSSL=/usr/bin/openssl
 

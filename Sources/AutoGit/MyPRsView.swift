@@ -11,6 +11,8 @@ final class PRsModel {
     var loading = false
     var config = ConfigFields()
     var github: GitHubState?
+    /// The row actions that run now, by PR: "Merging…", "Closing…", "Rerunning…" or "Updating…" (NTF-2).
+    var busy: [URL: String] = [:]
     /// The bodies of the open PRs, so a fetch asks only for new or edited ones (D19).
     @ObservationIgnored private(set) var bodies: GitHubData.Bodies = [:]
     /// The end of the last fetch, from a refresh or a pass, whether it worked or not.
@@ -67,18 +69,21 @@ final class PRsModel {
 
     /// Rerun Failed Jobs, then a refresh, so the CI mark shows the new runs.
     func rerunFailedJobs(_ pr: PullRequest) async {
-        await writeThenRefresh("Could Not Rerun Failed Jobs") { await GitHub.rerunFailedJobs(pr) }
+        await writeThenRefresh(pr, "Rerunning…", "Could Not Rerun Failed Jobs") { await GitHub.rerunFailedJobs(pr) }
     }
 
     /// Update Branch, then a refresh, so the row shows the new merge state.
     func updateBranch(_ pr: PullRequest) async {
-        await writeThenRefresh("Could Not Update the Branch") { await GitHub.updateBranch(pr) }
+        await writeThenRefresh(pr, "Updating…", "Could Not Update the Branch") { await GitHub.updateBranch(pr) }
     }
 
     /// A write to GitHub, then a refresh after 5 s: GitHub starts the jobs or the checks a few seconds after the request.
-    /// A failure shows an alert with the gh message (GEN-3).
-    private func writeThenRefresh(_ failure: String, _ write: () async -> String?) async {
-        if let error = await write() {
+    /// The row shows `progress` until the write ends. A failure shows an alert with the gh message (GEN-3).
+    private func writeThenRefresh(_ pr: PullRequest, _ progress: String, _ failure: String, _ write: () async -> String?) async {
+        busy[pr.url] = progress
+        let error = await write()
+        busy[pr.url] = nil
+        if let error {
             showAlert(failure, error)
             return
         }
@@ -86,13 +91,29 @@ final class PRsModel {
         await refresh()
     }
 
-    /// Takes the result of a fetch: from a refresh, or from a pass, which asks for the same PRs.
-    func apply(_ f: GitHub.Fetch, config c: ConfigFields) {
+    /// The sections with the progress of each busy row (NTF-2).
+    func withProgress(_ sections: [PRSection]) -> [PRSection] {
+        guard !busy.isEmpty else { return sections }
+        return sections.map { s in
+            var s = s
+            s.rows = s.rows.map { r in
+                var r = r
+                r.progress = r.url.flatMap { busy[$0] }
+                return r
+            }
+            return s
+        }
+    }
+
+    /// Takes the result of a fetch: from a refresh, or from a pass, which asks for the same PRs. A refresh posts its
+    /// notice here; a pass posts one notice with its actions (NTF-1).
+    func apply(_ f: GitHub.Fetch, config c: ConfigFields, notify: Bool = true) {
         config = c
         fetched = Date()
         if let state = f.state { github = state }
         if let snap = f.snapshot {
             let now = Date()
+            if notify { Notifier.post(Notice.summary(before: prs, after: snap.prs)) }
             prs = snap.prs
             bodies = snap.bodies
             updated = now
@@ -115,7 +136,7 @@ struct MyPRsPage: View {
         // A gh problem (GH-2) takes the place of the list, also over the PRs of the last save.
         let problem = model.github.flatMap { $0.isSignedIn ? nil : $0 }
         PRListView(title: "My PRs", subtitle: model.updated.map { "Updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "",
-                   sections: problem == nil ? PRList.myPRs(model.prs, config: model.config) : [], state: list,
+                   sections: problem == nil ? model.withProgress(PRList.myPRs(model.prs, config: model.config)) : [], state: list,
                    commands: commands) {
             if let problem {
                 GitHubProblemView(state: problem)
@@ -148,7 +169,8 @@ struct MyPRsPage: View {
 
     /// The row's own commands: Rerun Failed Jobs (PRS-6) and Update Branch (PRS-7), in the row menu and as inline buttons.
     private func commands(_ row: PRRow) -> [RowCommand] {
-        guard let pr = model.ownPR(row) else { return [] }
+        // A row whose action runs has no command until it ends (NTF-2), so the user cannot start it twice.
+        guard let pr = model.ownPR(row), model.busy[pr.url] == nil else { return [] }
         // Every row has the same four slots in the same order; a command that does not apply leaves its slot empty.
         let failing = model.failingPR(row) != nil, behind = model.behindPR(row) != nil
         // GitHub would merge it now; the Auto Merge rules (bases, label) do not limit a merge that the user asks for.

@@ -33,6 +33,10 @@ _Avoid_: history, log
 **Ready to merge**:
 Every merge condition holds: not a draft, base in the merge bases, CI green, review decision APPROVED, merge state CLEAN, no unresolved review thread, the required label if one is set.
 
+**Notice**:
+The one summary notification of a fetch or a pass ("2 PRs changed"), NTF-1.
+_Avoid_: alert, banner
+
 ## PRs
 
 **My PRs**:

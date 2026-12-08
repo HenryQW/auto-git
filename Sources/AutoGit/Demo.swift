@@ -179,7 +179,7 @@ enum Demo {
     private static var args: [String] { CommandLine.arguments }
 
     /// The Command-key item with this key equivalent, in the menu or its submenus.
-    @MainActor private static func menuItem(_ key: String, in menu: NSMenu?) -> (NSMenu, Int)? {
+    @MainActor static func menuItem(_ key: String, in menu: NSMenu?) -> (NSMenu, Int)? {
         guard let menu else { return nil }
         for (i, item) in menu.items.enumerated() {
             if item.keyEquivalent == key && item.keyEquivalentModifierMask == .command { return (menu, i) }

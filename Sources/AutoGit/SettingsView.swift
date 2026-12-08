@@ -42,6 +42,11 @@ final class SettingsModel {
         didSet { if !Demo.isOn { UserDefaults.standard.set(showPRsInMenu, forKey: Self.prsInMenuKey) } }
     }
     private static let prsInMenuKey = "showPRsInMenu"
+    /// One notice when a fetch or a pass changes something (NTF-1). On by default, applies at once and is kept across
+    /// launches; demo mode shows it on and saves nothing.
+    var notify = Demo.isOn || Notifier.isOn {
+        didSet { if !Demo.isOn { UserDefaults.standard.set(notify, forKey: Notifier.key) } }
+    }
 
     /// Reads config.json again, so a change on disk shows when the window opens. A change on disk clears Undo: an undo
     /// would write over it. Demo mode reads no file.
@@ -303,6 +308,9 @@ struct SettingsView: View {
             }
             Toggle(isOn: $model.showPRsInMenu) {
                 described("Show open PRs in the menu", "Lists them in the menu; a click opens one.")
+            }
+            Toggle(isOn: $model.notify) {
+                described("Notify about changes", "One notice when a PR or a pass changes.")
             }
         }
     }

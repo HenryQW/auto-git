@@ -126,6 +126,8 @@ public struct PRRow: Identifiable, Equatable, Sendable {
     public var issues: [IssueLink] = []
     /// The PR; nil for a row with no PR (a pass error).
     public var url: URL?
+    /// A row action that runs now ("Merging…"): it shows in place of the reasons and the row buttons (NTF-2).
+    public var progress: String?
 
     public init(id: String, mark: RowMark, title: String, subtitle: String, reasons: [Chip] = [], wraps: Bool = false,
                 dimmed: Bool = false, time: RowTime? = nil, approvals: Int? = nil, approved: Bool = false, issues: [IssueLink] = [],

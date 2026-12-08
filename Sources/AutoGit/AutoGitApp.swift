@@ -167,22 +167,29 @@ final class AppModel {
         lastPass = started
         // A pass that cannot write its record does not run; the alert names the cause.
         guard let passID = store.write({ try $0.beginPass(source: .app, trigger: trigger, dryRun: false, at: started) }) else { return }
-        let error = await actions(passID: passID, started: started)
+        var change = (before: prs.prs, after: prs.prs, done: Notice.Done())
+        let error = await actions(passID: passID, started: started, change: &change)
         store.write { try $0.finishPass(passID, at: Date(), error: error) }
+        // One notice for the fetch and the actions of the pass (NTF-1).
+        Notifier.post(Notice.summary(before: change.before, after: change.after, done: change.done, error: error))
         refreshSummary()
         // Once a pass, not once an action: a reload reads up to 100 passes on the main thread.
         activity.reloadIfShown()
     }
 
-    /// The work of one pass. Returns the error that stopped it before any action.
-    private func actions(passID: Int64, started: Date) async -> String? {
+    /// The work of one pass. Returns the error that stopped it before any action. `change` gets the PRs before and after
+    /// the fetch and the actions done, for the notice.
+    private func actions(passID: Int64, started: Date, change: inout (before: [PullRequest], after: [PullRequest], done: Notice.Done))
+        async -> String? {
         let (config, configError) = loadConfig()
         if let configError {
             showAlert("Pass Not Run", configError)
             return configError
         }
         let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: false), bodies: prs.bodies)
-        prs.apply(f, config: config)
+        change.before = prs.prs
+        prs.apply(f, config: config, notify: false)
+        change.after = f.snapshot?.prs ?? change.before
         guard let snap = f.snapshot, let gh = f.gh else {
             let text = f.error ?? f.state.flatMap(Self.problemText) ?? "unknown error"
             log(started, "error \(text)")
@@ -197,6 +204,7 @@ final class AppModel {
             case .close, .skip: break
             }
             let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
+            change.done.add(action, error: err)
             log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
             // No approve or merge runs without its record: a failed write (alerted) stops the pass.
             guard store.write({ try $0.insert(r) }) != nil else { return "cannot write the record" }
@@ -215,10 +223,10 @@ final class AppModel {
     /// A merge or close that the user asked for in My PRs (PRS-8). It runs as its own pass with trigger `manual`, so it
     /// is in the record, the log and Activity like a pass's actions, but it does not move the schedule (JOB-4).
     func manual(_ action: Pass.Action) async {
-        let (pr, args, failure): (PullRequest, [String], String)
+        let (pr, args, failure, progress): (PullRequest, [String], String, String)
         switch action {
-        case .merge(let p, let a): (pr, args, failure) = (p, a, "Could Not Merge the PR")
-        case .close(let p): (pr, args, failure) = (p, Pass.closeArguments(p), "Could Not Close the PR")
+        case .merge(let p, let a): (pr, args, failure, progress) = (p, a, "Could Not Merge the PR", "Merging…")
+        case .close(let p): (pr, args, failure, progress) = (p, Pass.closeArguments(p), "Could Not Close the PR", "Closing…")
         case .approve, .skip: return
         }
         let env = GitHub.environment
@@ -228,7 +236,10 @@ final class AppModel {
         }
         let started = Date()
         guard let passID = store.write({ try $0.beginPass(source: .app, trigger: .manual, dryRun: false, at: started) }) else { return }
+        // The row shows the action until gh ends (NTF-2).
+        prs.busy[pr.url] = progress
         let err = await GitHub.write(gh, args)
+        prs.busy[pr.url] = nil
         let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
         log(started, err.map { "error \(pr.url.absoluteString): \($0)" } ?? action.line(done: true))
         store.write { try $0.insert(r) }
@@ -240,6 +251,10 @@ final class AppModel {
         } else {
             // The PR leaves My PRs at once; the next fetch confirms it (D19).
             prs.prs.removeAll { $0.url == pr.url }
+            // The result as a notice, as a pass's (NTF-1); a failure has the alert.
+            var done = Notice.Done()
+            done.add(action, error: nil)
+            Notifier.post(Notice.summary(before: [], after: [], done: done))
         }
     }
 

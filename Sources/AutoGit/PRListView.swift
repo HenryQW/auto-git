@@ -319,7 +319,8 @@ struct PRListView<Empty: View>: View {
     /// The subtitle, the reasons and the approvals, as the row reads them to VoiceOver.
     private static func accessibilityValue(_ row: PRRow) -> String {
         let approvals = row.approvals.map { "\($0) approvals" + (row.approved ? ", approved" : "") }
-        return [row.subtitle, row.reasons.isEmpty ? nil : row.reasons.map(\.text).joined(separator: ", "), approvals].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let reasons = row.progress ?? (row.reasons.isEmpty ? nil : row.reasons.map(\.text).joined(separator: ", "))
+        return [row.subtitle, reasons, approvals].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The row menu. Return and Command-C work on the selected row without it.
@@ -385,8 +386,9 @@ struct PRRowView: View {
         prominence == .increased ? AnyShapeStyle(Color.white.opacity(0.85)) : AnyShapeStyle(.secondary)
     }
 
+    /// A row whose action runs (NTF-2) shows no buttons.
     private var showsCommands: Bool {
-        commands.contains(where: \.available) && (state.hovered == row.id || state.selection == row.id)
+        row.progress == nil && commands.contains(where: \.available) && (state.hovered == row.id || state.selection == row.id)
     }
 
     var body: some View {
@@ -435,7 +437,7 @@ struct PRRowView: View {
                 .fontWeight(.medium)
                 .lineLimit(1)
                 .foregroundStyle(row.dimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-            if !row.subtitle.isEmpty || !row.reasons.isEmpty {
+            if !row.subtitle.isEmpty || !row.reasons.isEmpty || row.progress != nil {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if !row.subtitle.isEmpty {
                         Text(row.subtitle)
@@ -446,7 +448,11 @@ struct PRRowView: View {
                             // The repo and number stay whole; the reasons fold first.
                             .layoutPriority(1)
                     }
-                    if !row.reasons.isEmpty { ReasonChips(chips: row.reasons) }
+                    if let progress = row.progress {
+                        ProgressChip(text: progress)
+                    } else if !row.reasons.isEmpty {
+                        ReasonChips(chips: row.reasons)
+                    }
                 }
             }
         }
@@ -596,6 +602,26 @@ struct ReasonChips: View {
             .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 4))
             .help(hidden.map(\.text).joined(separator: "\n"))
             .accessibilityLabel(hidden.map(\.text).joined(separator: ", "))
+    }
+}
+
+/// A row action that runs now (NTF-2): a small spinner and the text in a blue chip, as a running reason (LST-4).
+private struct ProgressChip: View {
+    let text: String
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let selected = prominence == .increased
+        HStack(spacing: 4) {
+            ProgressView().controlSize(.mini)
+            Text(text)
+        }
+        .font(.caption.weight(.semibold))
+        .lineLimit(1)
+        .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(RowMark.Tone.running.textColor))
+        .padding(.horizontal, 5)
+        .background(selected ? Color.white.opacity(0.2) : RowMark.Tone.running.color.opacity(0.15), in: .rect(cornerRadius: 4))
+        .fixedSize()
     }
 }
 

@@ -225,3 +225,13 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question (2026-12-08): Henry asked for an option to show the open PRs in the menu bar menu (mockups A, B, C in `.context/mockups/menu-prs.html`).
 - Choice: A (Henry picked it). A General switch, off by default, puts the open PRs in the menu by section (Ready to merge, Waiting; no drafts), at most 8, then "Open My PRs" or "Show All N in My PRs". Each item uses native menu parts, checked with `--demo-menu` screenshots: the CI mark in its state colour (a non-template image with a hierarchical colour, so the cross of "CI failing" shows), the repo and number as the item's second line (a second `Text` in the button label), and the first reason as the menu badge. The badge is grey: a menu badge has no tone, and the mark already carries the colour. Titles are cut at 50 characters, because a menu does not cut text and would grow to the longest title. Rejected: B (a submenu; each PR needs a hover), C (only the PRs that need the user; a PR you look for may be missing).
+
+## D33: Notifications and row progress
+
+- Question (2026-12-08): Henry asked how Auto Git tells the user about PR changes, and how a row action shows that it runs (mockups 1 and 6 in `.context/mockups/next.html`).
+- Choice: 1B and 6A (Henry picked them). One summary notice for each fetch or pass ("2 PRs changed: 1 CI failing, 1 merged"), and a blue progress chip on the row while its `gh` call runs ("Merging…"). Run Now from the menu ends with the same notice, so it needs no new alert (NTF-1, NTF-2).
+  - The rule is one pure function in AutoGitCore (`Notice.summary`), with tests. A pass skips the notice of its own fetch and posts one notice for the fetch and its actions.
+  - A merge counts as a changed PR when the fetch also found a change; else the title is "Pass done", as mockup 6A shows. Approvals by the pass and a new APPROVED review decision on the user's PR share one "approved" count: both say that a PR is approved.
+  - A click opens My PRs through the View menu item, the path that the demo scenes use, because a notification has no SwiftUI `openWindow`.
+  - A busy row has no commands, so a second click cannot start the same action again.
+- Rejected: 1A (one notice for each event: noise in a busy pass), 1C (a switch for each of six events: six more settings rows), 6B (a status line in the toolbar subtitle: seen only while the window is open), 6C (an animated menu bar icon: says little).

@@ -223,7 +223,8 @@ public enum PRList {
             if a.kind == .skip && !failed { skips.append(row) } else { rows.append(row) }
         }
         let counts = pass.countsText
-        return PRSection(id: "pass \(pass.id)", title: "\(when) · \(triggerName(pass))",
+        // In the Dry Runs scope every pass is a dry run, so the header does not say it again.
+        return PRSection(id: "pass \(pass.id)", title: pass.dryRun ? when : "\(when) · \(triggerName(pass))",
                          note: counts.isEmpty ? (pass.finished == nil ? "Running" : "Nothing to do") : counts,
                          folded: rows.isEmpty, rows: rows, foldedRows: skips, foldLabel: "\(skips.count) skipped")
     }

@@ -117,11 +117,18 @@ struct PRListView<Empty: View>: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(folded ? 0 : 90)).frame(width: 16)
-                // A small tracked label: section names are taxonomy, not titles.
-                Text(s.title).tracking(0.4)
-                if let count = s.count { Text("\(count)").monospacedDigit().foregroundStyle(.tertiary) }
-                Spacer(minLength: 8)
-                if let note = s.note { Text(note).fontWeight(.regular) }
+                // At narrow widths the note moves under the title, so neither is cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        sectionTitle(s)
+                        Spacer(minLength: 8)
+                        sectionNote(s)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        sectionTitle(s)
+                        sectionNote(s)
+                    }
+                }
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -143,10 +150,24 @@ struct PRListView<Empty: View>: View {
         if !folded {
             ForEach(s.rows) { row($0) }
             if !s.foldedRows.isEmpty {
-                foldLine(s)
+                // A search shows every match, so its fold line would do nothing and count rows that do not show.
+                if state.query.isEmpty { foldLine(s) }
                 if state.isOpen(s) { ForEach(s.foldedRows) { row($0) } }
             }
         }
+    }
+
+    private func sectionTitle(_ s: PRSection) -> some View {
+        HStack(spacing: 8) {
+            // A small tracked label: section names are taxonomy, not titles.
+            Text(s.title).tracking(0.4)
+            if let count = s.count { Text("\(count)").monospacedDigit().foregroundStyle(.tertiary) }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private func sectionNote(_ s: PRSection) -> some View {
+        if let note = s.note { Text(note).fontWeight(.regular).fixedSize() }
     }
 
     /// One line for the rows behind the fold ("6 skipped"); a click shows or hides them.
@@ -255,10 +276,13 @@ struct PRRowView: View {
         // The mark centres on the middle of the title's capitals, not on its baseline.
         let capMiddle = NSFont.preferredFont(forTextStyle: .body).capHeight / 2
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // Every mark fits the 12 pt column; a wide symbol (Skipped) would push into the title.
             Image(systemName: row.mark.symbol)
-                .font(.caption.weight(.semibold))
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.semibold)
                 .foregroundStyle(prominence == .increased ? .white : row.mark.tone.color)
-                .frame(width: 12)
+                .frame(width: 12, height: 12)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capMiddle }
                 .help(row.mark.name)
             ViewThatFits(in: .horizontal) {

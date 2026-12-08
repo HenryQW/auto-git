@@ -118,3 +118,14 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - One timer: each 30 s tick runs a pass when it is due, then refreshes when the last fetch (a pass or a refresh) is 5 minutes old. So a pass replaces a refresh, and the wake path refreshes stale data too. Opening My PRs refreshes when the data is more than 1 minute old or the last fetch failed; a saved setting skips the wait, because it changes the sections and the Linear keys. Refresh and Command-R always fetch.
   - A merge no longer starts a refresh: the merged PR leaves My PRs at once, and the next fetch confirms it.
   - Rejected: filter the search with `-reviewed-by:@me` (it would hide PRs with a dismissed approval or a comment-only review from the user); drop the body as a key source (breaks PRS-4); a cache shared by every caller (hidden state; Dry Run and the CLI stay stateless).
+
+## D20: Activity and shared list glitch fixes
+
+- Question (2026-12-08): Henry asked to find and fix glitches in the UI, mainly Activity, and allowed items to move. Found with demo screenshots (`--demo-open`, `--demo-select`, `--demo-search`, `--demo-size`, new for this check because the terminal has no Accessibility permission).
+- Choice:
+  - The Live and Dry Runs picker moves from the top of the content to the toolbar: in the content it had no bar, and scrolled rows showed through it. In the toolbar it is the page's one control, as Refresh is on My PRs (LST-1).
+  - A section header that does not fit one line puts its note under its title; before, both were cut ("Sch…", "7 ski…").
+  - While a search runs, the fold line does not show: search opens every fold, so the line did nothing and its count ("7 skipped") was not the count of the matches.
+  - Every row mark fits a 12 pt box: the Skipped symbol was wider and pushed into the title.
+  - A Dry Runs header shows only its time: every pass in that scope is a dry run.
+  - Kept: at the 600 pt minimum width the toolbar folds the search field into a button, as on My PRs; that is the system toolbar.

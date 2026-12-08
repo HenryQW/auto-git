@@ -67,8 +67,11 @@ struct ActivityPage: View {
                                    description: Text(model.scope == .live ? "Start or Run Now runs a pass." : "Dry Run in the menu runs one."))
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                if let error = model.error { ErrorLine(text: error) }
+            if let error = model.error { ErrorLine(text: error) }
+        }
+        // The scope is the page's one toolbar control (LST-1); in the content, rows scrolled under it.
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Picker("Passes", selection: $model.scope) {
                     Text("Live").tag(ActivityModel.Scope.live)
                     Text("Dry Runs").tag(ActivityModel.Scope.dryRuns)
@@ -76,9 +79,6 @@ struct ActivityPage: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
                 .help("Show live passes or dry runs")
             }
         }

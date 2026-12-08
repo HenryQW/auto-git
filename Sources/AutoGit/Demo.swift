@@ -104,7 +104,34 @@ enum Demo {
                 model.window.page = page
             }
         }
+        // The list states that a check needs and cannot click to (no Accessibility for the terminal).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            MainActor.assumeIsolated { listState(page, model) }
+        }
     }
+
+    /// `--demo-scope dry-runs` (Activity), `--demo-open` (every fold line open), `--demo-select <n>` and
+    /// `--demo-hover <n>` (the nth visible row), `--demo-search <text>`, `--demo-size <width>x<height>` (the window; else 880 x 560).
+    @MainActor private static func listState(_ page: Page, _ model: AppModel) {
+        if argument("--demo-scope") == "dry-runs" { model.activity.scope = .dryRuns }
+        // The first window size unless asked: AppKit keeps the last size, so screenshots would differ between runs.
+        let size = argument("--demo-size")?.split(separator: "x").compactMap { Double($0) } ?? []
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(WindowModel.id) == true }?
+            .setContentSize(size.count == 2 ? NSSize(width: size[0], height: size[1]) : NSSize(width: 880, height: 560))
+        let lists: [Page: (PRListState, [PRSection])] = [
+            .myPRs: (model.window.myPRs, PRList.myPRs(model.prs.prs, config: model.prs.config)),
+            .dryRun: (model.window.dryRun, model.dryRun.sections),
+            .activity: (model.window.activity, model.activity.sections),
+        ]
+        guard let (list, sections) = lists[page] else { return }
+        if args.contains("--demo-open") { list.openFolds = Set(sections.map(\.id)) }
+        if let text = argument("--demo-search") { list.query = text }
+        let rows = list.visibleRows(PRSection.search(sections, list.query))
+        if let n = argument("--demo-select").flatMap(Int.init), rows.indices.contains(n) { list.selection = rows[n].id }
+        if let n = argument("--demo-hover").flatMap(Int.init), rows.indices.contains(n) { list.hovered = rows[n].id }
+    }
+
+    private static var args: [String] { CommandLine.arguments }
 
     /// The Command-key item with this key equivalent, in the menu or its submenus.
     @MainActor private static func menuItem(_ key: String, in menu: NSMenu?) -> (NSMenu, Int)? {

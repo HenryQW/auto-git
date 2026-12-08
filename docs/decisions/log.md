@@ -267,3 +267,13 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Choice: `Scripts/make-cert.sh` imports the identity from the 1Password item "Auto Git code signing certificate" (a `p12` file and a `p12 password` field, as Rounds keeps its certificate) when the item exists, so each Mac and each new keychain signs as the same app and keeps its macOS permissions. With no item, it makes a new identity and saves it before the import; it refuses a local identity that 1Password does not hold. The account and vault come from `~/.config/app-signing.env`, so the public repo names neither. The password reaches `op` on stdin, never as an argument.
 - The identity from the first `make cert` is replaced, not exported: `security export` exports every identity of the login keychain (five here), one prompt each, and nothing is signed with it yet. `--replace` deletes it, with its trust setting.
 - Known gap, as before: `security import -P` takes the p12 password as an argument for the moment of the import.
+
+## D37: Sparkle updates and releases, as in Rounds
+
+- Question (2026-12-08): Henry asked for Sparkle in Auto Git, as Rounds has it.
+- Choice: the `macos-app` release template, as Rounds uses it. Sparkle 2.10.1 (the Rounds version), the Stable and Beta feeds on GitHub releases, `release.yml` on a `v` tag (DMG, signed appcast, cask `auto-git` in the Homebrew tap), `beta.yml` on each push to `main`, the weekly tap token check and the commit subject check. The Updates settings and Check for Updates… copy Rounds, so no mockups.
+- Auto Git keeps its Makefile in place of the template's `bundle.sh`: `make app` puts Sparkle.framework in the bundle, writes the version from `VERSION` (or `APP_VERSION` and `APP_SHORT_VERSION` from `beta.yml`) and signs with `--deep`. The workflows run `make app`, and their output goes to `.build/`.
+- The hardened runtime is off: its library validation stops an app with no Team ID from loading Sparkle.framework. The app has no entitlements that need it.
+- The Sparkle key lives in 1Password ("Auto Git Sparkle EdDSA key", field "private key"), as the signing identity does (D36). `Scripts/release-secrets.sh`, which the user runs, makes or reads the key, writes `SUPublicEDKey`, and sets the three CI secrets from 1Password on stdin; the agent never holds them.
+- Known gap, as in Rounds: Sparkle's gentle reminders are not set up for a menu bar app, so a scheduled check shows Sparkle's window at once.
+- Left out: a website and the one-line install script (Rounds has them); the download is the GitHub release.

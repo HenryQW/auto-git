@@ -1,0 +1,82 @@
+name: Beta
+
+# Each push to main (and each release tag) builds Auto Git like a release and publishes it on the rolling
+# prerelease "beta": AutoGit-<version>.dmg and appcast.xml, the feed of the Beta update channel. Version: <last tag>.<commits
+# since it>, so it is above that release and below the next one; on a tagged commit it is the release version. A
+# prerelease is never the latest release, so the Stable channel, the download link and the cask do not change.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    # A docs change makes no new app (path filters do not apply to tags).
+    paths-ignore: ["**.md", "docs/**", "Packaging/dmg/**", "Packaging/homebrew/**"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: beta
+  cancel-in-progress: true
+
+jobs:
+  beta:
+    runs-on: xcode-27
+    env:
+      SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      SIGNING_CERTIFICATE_P12: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+      SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the version and the notes need the last tag and the commits since it
+
+      - name: Set the version
+        run: |
+          # --match 'v*': without it, describe can find the rolling "beta" tag (this once gave empty release notes).
+          TAG="$(git describe --tags --abbrev=0 --match 'v*')"
+          COUNT="$(git rev-list --count "$TAG..HEAD")"
+          SHA="$(git rev-parse --short HEAD)"
+          if [ "$COUNT" = 0 ]; then VERSION="${TAG#v}"; else VERSION="${TAG#v}.$COUNT"; fi
+          { echo "TAG=$TAG"; echo "APP_VERSION=$VERSION"; echo "APP_SHORT_VERSION=$VERSION beta ($SHA)"; } >> "$GITHUB_ENV"
+
+      - name: Test
+        run: swift test
+
+      - name: Import the signing identity
+        run: bash Scripts/import-identity.sh
+
+      - name: Build the app and the disk image
+        run: |
+          make app
+          # The release identity, so macOS permissions stay when a user changes channel.
+          codesign -dvv ".build/Auto Git.app" 2>&1 | grep -x "Authority=Auto Git Self-Signed" > /dev/null  # no -q: an early exit is SIGPIPE
+          bash Scripts/dmg.sh
+          # A versioned name, as in Rounds: an appcast never names a DMG that a later build replaced.
+          mv .build/AutoGit.dmg ".build/AutoGit-$APP_VERSION.dmg"
+
+      - name: Sign the update and write the appcast
+        run: |
+          test -n "$SPARKLE_ED_PRIVATE_KEY"
+          SIGNATURE="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - ".build/AutoGit-$APP_VERSION.dmg")"
+          # Notes: the commits since the last release, for testers.
+          bash Scripts/release-notes.sh "$TAG" HEAD "$GITHUB_REPOSITORY" > .build/notes.md
+          bash Scripts/appcast.sh "$APP_VERSION" "$APP_SHORT_VERSION" "https://github.com/$GITHUB_REPOSITORY/releases/download/beta/AutoGit-$APP_VERSION.dmg" "$SIGNATURE" .build/notes.md > .build/appcast.xml
+          # Sign the finished feed; changing it after this step invalidates its signature.
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - .build/appcast.xml
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/sign_update --verify --ed-key-file - .build/appcast.xml
+          xmllint --noout .build/appcast.xml
+          swift Scripts/verify-update.swift ".build/Auto Git.app" ".build/AutoGit-$APP_VERSION.dmg" .build/appcast.xml
+
+      - name: Publish the beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The tag "beta" follows the build; the release keeps its name and gets the new files.
+          git tag -f beta && git push -f origin refs/tags/beta
+          gh release view beta > /dev/null 2>&1 || gh release create beta --prerelease --latest=false --title "Auto Git beta" --notes "Beta"
+          # The DMG before the appcast that names it; then remove the DMGs of older builds.
+          gh release upload beta ".build/AutoGit-$APP_VERSION.dmg" --clobber
+          gh release upload beta .build/appcast.xml --clobber
+          gh release view beta --json assets --jq '.assets[].name' | grep -E '^AutoGit(-.+)?\.dmg$' | grep -vxF "AutoGit-$APP_VERSION.dmg" |
+            while read -r NAME; do gh release delete-asset beta "$NAME" --yes; done
+          gh release edit beta --prerelease --latest=false --title "Auto Git $APP_SHORT_VERSION" --notes-file .build/notes.md

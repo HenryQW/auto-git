@@ -96,7 +96,7 @@ enum GitHub {
                 var others = c.approve
                 others.skipPaths = []
                 let ids = snap.approveCandidates
-                    .filter { !$0.id.isEmpty && ApproveRules.decide($0, me: snap.user.login, settings: others) == nil }.map(\.id)
+                    .filter { !$0.id.isEmpty && ApproveRules.decide($0, settings: others) == nil }.map(\.id)
                 for chunk in stride(from: 0, to: ids.count, by: 100).map({ Array(ids[$0..<min($0 + 100, ids.count)]) }) {
                     guard let json = try await graphql(GitHubData.filesQuery, chunk.map { "ids[]=\($0)" }) else { return f }
                     let files = try GitHubData.parseFiles(json)

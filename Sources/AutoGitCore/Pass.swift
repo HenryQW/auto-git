@@ -31,7 +31,7 @@ public enum Pass {
         var out: [Action] = []
         if approveRuns(c.approve, includeOff: includeOff) {
             for pr in snap.approveCandidates {
-                if let why = ApproveRules.decide(pr, me: snap.user.login, settings: c.approve) {
+                if let why = ApproveRules.decide(pr, settings: c.approve) {
                     out.append(.skip(url: pr.url, who: pr.author, reason: why, title: pr.title))
                 } else {
                     out.append(.approve(pr))

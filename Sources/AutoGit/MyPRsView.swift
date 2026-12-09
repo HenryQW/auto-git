@@ -207,7 +207,7 @@ struct MyPRsPage: View {
         let args = !pr.isDraft && pr.mergeStateStatus == "CLEAN" ? MergeRules.ghArguments(pr, settings: model.config.merge) : nil
         let how = MergeRules.methodName(pr, settings: model.config.merge) + (model.config.merge.deleteBranch ? ", then deletes the branch" : "")
         return [
-            RowCommand(title: "Rerun Failed Jobs", symbol: "arrow.clockwise", shortcut: KeyboardShortcut("r", modifiers: [.command, .shift]),
+            RowCommand(title: "Rerun Failed Jobs", symbol: "arrow.triangle.2.circlepath", shortcut: KeyboardShortcut("r", modifiers: [.command, .shift]),
                        available: failing) { Task { await model.rerunFailedJobs(pr) } },
             RowCommand(title: "Update Branch", symbol: "arrow.triangle.branch", available: behind) { Task { await model.updateBranch(pr) } },
             RowCommand(title: "Merge…", symbol: "arrow.triangle.merge", available: args != nil) {

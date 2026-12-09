@@ -56,7 +56,6 @@ enum Demo {
             theirs("acme/api", 1251, "Add audit log export", "bob", ago(40), rollup: "SUCCESS"),
             theirs("acme/web", 890, "Fix typo in onboarding copy", "carol", ago(60)),
             theirs("acme/web", 893, "Draft the new pricing page", "carol", ago(300), draft: true),
-            theirs("acme/api", 1249, "Update the README badges", "bob", ago(90), rollup: "SUCCESS", approvedByMe: true),
         ]
         return GitHubData.Snapshot(user: user, prs: prs, approveCandidates: candidates)
     }
@@ -196,9 +195,9 @@ enum Demo {
             .activity: (model.window.activity, model.activity.sections),
         ]
         guard let (list, sections) = lists[page] else { return }
-        // Open: every fold line, and every section that is folded at first (Skipped, skip-only passes).
+        // Open: every fold line, and every section that is folded at first (Not approved, Not merged, skip-only passes).
         if args.contains("--demo-open") {
-            list.openFolds = Set(sections.map(\.id))
+            list.openFolds = Set(sections.flatMap { $0.folds.map(\.id) })
             list.toggled = Set(sections.filter(\.folded).map(\.id))
         }
         if let text = argument("--demo-search") { list.query = text }
@@ -230,9 +229,9 @@ enum Demo {
     }
 
     private static func theirs(_ repo: String, _ number: Int, _ title: String, _ author: String, _ updated: Date, draft: Bool = false,
-                               rollup: String? = nil, approvedByMe: Bool = false) -> ApproveCandidate {
+                               rollup: String? = nil) -> ApproveCandidate {
         ApproveCandidate(number: number, url: URL(string: "https://github.com/\(repo)/pull/\(number)")!, repo: repo, author: author,
-                         isDraft: draft, base: "dev", latestReviews: approvedByMe ? [.init(login: user.login, state: "APPROVED")] : [],
+                         isDraft: draft, base: "dev", latestReviews: [],
                          rollupState: rollup, title: title, updatedAt: updated)
     }
 }

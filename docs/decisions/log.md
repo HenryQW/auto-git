@@ -334,3 +334,14 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - A review of these fixes (Opus 5.5) found that the grey selection of a window that is not active looked like the hover fill, which DESIGN.md P4 forbids. A row there has no hover fill.
 - Not changed: a text field that drops under its label at the minimum width (the form adapts; SET-4 covers the first size only); the search field width that differs between pages (the system toolbar sizes it).
 - Design changes that the audit proposes wait for Henry's pick (mockups in `.context/mockups/audit.html`).
+
+## D45: Skips by function, no approved PRs, audit polish
+
+- Question (2026-12-09): the design choices of the audit (D44; mockups in `.context/mockups/audit.html`).
+- Choice (Henry picked): 1A, list editors as they are, and all of 3a to 3f. The grey selection with no hover fill in a window that is not active (D44) stays.
+- 1A: Dry Run has the sections Not approved and Not merged in place of Skipped, and an Activity pass has a fold line for each (DRY-1, ACT-1). Rejected 1B (a leading "Approve ·" or "Merge ·" in each subtitle: longer subtitles, chips fold sooner at 600 pt).
+- The Activity fold line: with both kinds, "2 not approved" and "5 not merged"; with one kind, the label alone, because the header chip "N skipped" already has the count (3c, say each fact once).
+- Henry: a PR that he already approved must not show, and must not be fetched. On his data 25 of 29 open teammate PRs were such PRs. The approve search has `-reviewed-by:@me` (29 results became 4), and the parser drops an approved PR that the search index still returns, so a second approval cannot happen (GH-5). The rule "already approved" and the `me` argument of `ApproveRules.decide` are gone.
+  - Cost: GitHub's search has no "approved by" filter, only "reviewed by". A teammate's PR with a comment or a change request of Henry, or with an approval that a new push dismissed, is no longer approved by Auto Git; Henry approves it by hand. An approval over his own change request was not wanted in any case.
+  - Rows of older passes keep the text "Already approved", now grey; skips leave the record after 30 days.
+- 3a to 3f: the Update channel picker is as wide as its labels; Rerun Failed Jobs has two arrows, so it does not look like Refresh; a part week is 60 % of the accent in the dark appearance; the Merged name column fits the longest name; the count of a section is the secondary colour (Henry's pick; the audit recommended the tertiary one).

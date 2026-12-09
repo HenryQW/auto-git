@@ -86,15 +86,12 @@ public struct ApproveCandidate: Equatable, Sendable {
 
 public enum ApproveRules {
     /// nil to approve, or the reason to skip.
-    public static func decide(_ pr: ApproveCandidate, me: String, settings s: ApproveSettings) -> String? {
+    public static func decide(_ pr: ApproveCandidate, settings s: ApproveSettings) -> String? {
         if s.skipDrafts && pr.isDraft { return "draft" }
         if s.excludeBases.contains(pr.base) { return "base \(pr.base) excluded" }
         // Any case, anywhere in the text: "wip" also finds "[WIP]".
         if let k = s.skipKeywords.first(where: { pr.title.localizedCaseInsensitiveContains($0) }) { return "title has \"\(k)\"" }
         if let k = s.skipKeywords.first(where: { pr.body.localizedCaseInsensitiveContains($0) }) { return "body has \"\(k)\"" }
-        if pr.latestReviews.contains(where: { $0.login.caseInsensitiveCompare(me) == .orderedSame && $0.state == "APPROVED" }) {
-            return "already approved"
-        }
         if s.requireCIGreen, let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.approveWithoutChecks) { return block.text }
         return pathBlock(pr, patterns: s.skipPaths)
     }

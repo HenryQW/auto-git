@@ -11,7 +11,7 @@ final class PRListState {
     var selection: String?
     /// Sections whose fold the user changed from the section's default.
     var toggled: Set<String> = []
-    /// Sections whose fold line ("6 skipped") the user opened.
+    /// The fold lines ("Not merged") that the user opened, by `PRSection.Fold.id`.
     var openFolds: Set<String> = []
     /// The row, header or fold line under the pointer, which then shows the grey hover fill.
     var hovered: String?
@@ -24,11 +24,11 @@ final class PRListState {
 
     /// A search shows every match, so nothing is folded while it runs.
     func isFolded(_ s: PRSection) -> Bool { query.isEmpty && s.folded != toggled.contains(s.id) }
-    func isOpen(_ s: PRSection) -> Bool { !query.isEmpty || openFolds.contains(s.id) }
+    func isOpen(_ fold: PRSection.Fold) -> Bool { !query.isEmpty || openFolds.contains(fold.id) }
 
     /// The rows that show, top to bottom: the arrow keys move through them.
     func visibleRows(_ sections: [PRSection]) -> [PRRow] {
-        sections.flatMap { s in isFolded(s) ? [] : s.rows + (isOpen(s) ? s.foldedRows : []) }
+        sections.flatMap { s in isFolded(s) ? [] : s.rows + s.folds.flatMap { isOpen($0) ? $0.rows : [] } }
     }
 
     func hover(_ id: String, _ inside: Bool) {
@@ -171,10 +171,10 @@ struct PRListView<Empty: View>: View {
         }
         if !state.isFolded(s) {
             ForEach(s.rows) { item($0) }
-            if !s.foldedRows.isEmpty {
+            ForEach(s.folds) { fold in
                 // A search shows every match, so its fold line would do nothing and count rows that do not show.
-                if state.query.isEmpty { foldLine(s) }
-                if state.isOpen(s) { ForEach(s.foldedRows) { item($0) } }
+                if state.query.isEmpty { foldLine(fold) }
+                if state.isOpen(fold) { ForEach(fold.rows) { item($0) } }
             }
         }
     }
@@ -275,7 +275,7 @@ struct PRListView<Empty: View>: View {
         HStack(spacing: 8) {
             // A small tracked label: section names are taxonomy, not titles.
             Text(s.title).tracking(0.4)
-            if let count = s.count { Text("\(count)").monospacedDigit().foregroundStyle(.tertiary) }
+            if let count = s.count { Text("\(count)").monospacedDigit().foregroundStyle(.secondary) }
         }
         .fixedSize()
     }
@@ -292,15 +292,15 @@ struct PRListView<Empty: View>: View {
         }
     }
 
-    /// One line for the rows behind the fold ("6 skipped"); a click shows or hides them.
-    private func foldLine(_ s: PRSection) -> some View {
-        let open = state.isOpen(s), hoverID = "fold " + s.id
+    /// One line for the rows behind the fold ("Not merged"); a click shows or hides them.
+    private func foldLine(_ fold: PRSection.Fold) -> some View {
+        let open = state.isOpen(fold), hoverID = "fold " + fold.id
         return Button {
-            state.openFolds.formSymmetricDifference([s.id])
+            state.openFolds.formSymmetricDifference([fold.id])
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
-                Text(s.foldLabel)
+                Text(fold.label)
                 Spacer(minLength: 0)
             }
             .font(.caption)
@@ -313,7 +313,7 @@ struct PRListView<Empty: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { state.hover(hoverID, $0) }
-        .accessibilityLabel(s.foldLabel)
+        .accessibilityLabel(fold.label)
         .accessibilityValue(open ? "Shown" : "Hidden")
     }
 

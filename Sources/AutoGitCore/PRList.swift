@@ -63,7 +63,6 @@ extension RowMark.Tone {
         case _ where r.hasPrefix("label ") && r.hasSuffix(" missing"): self = .needsUser
         case _ where r.hasPrefix("unknown merge method "): self = .needsUser
         case "ci running", "merge state not known yet": self = .running
-        case "already approved": self = .ready
         default: self = .muted
         }
     }
@@ -164,8 +163,15 @@ public struct PRRow: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A section of the shared list: a header that folds, its rows, and rows behind one fold line ("6 skipped").
+/// A section of the shared list: a header that folds, its rows, and rows behind fold lines ("Not merged").
 public struct PRSection: Identifiable, Equatable, Sendable {
+    /// Rows behind one fold line, closed until the user opens it.
+    public struct Fold: Identifiable, Equatable, Sendable {
+        public let id: String
+        public var label: String
+        public var rows: [PRRow]
+    }
+
     public let id: String
     public var title: String
     /// The number after the title; nil shows none.
@@ -179,12 +185,10 @@ public struct PRSection: Identifiable, Equatable, Sendable {
     /// Folded until the user unfolds it.
     public var folded = false
     public var rows: [PRRow]
-    /// Rows behind one fold line, closed until the user opens it.
-    public var foldedRows: [PRRow] = []
-    public var foldLabel = ""
+    public var folds: [Fold] = []
 
     public init(id: String, title: String, count: Int? = nil, note: String? = nil, badges: [Chip] = [], noteTarget: String? = nil,
-                folded: Bool = false, rows: [PRRow], foldedRows: [PRRow] = [], foldLabel: String = "") {
+                folded: Bool = false, rows: [PRRow], folds: [Fold] = []) {
         self.id = id
         self.title = title
         self.count = count
@@ -193,8 +197,7 @@ public struct PRSection: Identifiable, Equatable, Sendable {
         self.noteTarget = noteTarget
         self.folded = folded
         self.rows = rows
-        self.foldedRows = foldedRows
-        self.foldLabel = foldLabel
+        self.folds = folds
     }
 
     /// The sections with only the rows whose title, subtitle, reason or issue key contains the query; sections with no match
@@ -205,9 +208,12 @@ public struct PRSection: Identifiable, Equatable, Sendable {
         return sections.compactMap { section in
             var s = section
             s.rows = s.rows.filter { $0.matches(q) }
-            s.foldedRows = s.foldedRows.filter { $0.matches(q) }
+            s.folds = s.folds.compactMap { fold in
+                let rows = fold.rows.filter { $0.matches(q) }
+                return rows.isEmpty ? nil : Fold(id: fold.id, label: fold.label, rows: rows)
+            }
             if s.count != nil { s.count = s.rows.count }
-            return s.rows.isEmpty && s.foldedRows.isEmpty ? nil : s
+            return s.rows.isEmpty && s.folds.isEmpty ? nil : s
         }
     }
 }
@@ -259,10 +265,11 @@ public enum PRList {
         myPRs(prs, config: c).first { $0.id == "needs-you" }?.rows.count ?? 0
     }
 
-    /// Dry Run: Would merge, Would approve, Skipped (folded), Errors. A function that is off says so once in its
+    /// Dry Run: Would merge, Would approve, Not approved and Not merged (both folded), Errors. A skip says which
+    /// function skipped the PR by its section (D45). A function that is off says so once in its
     /// section header, as a link to its Settings page, and its marks are grey. `error` stopped the dry run before any action.
     public static func dryRun(_ plan: [Pass.Action], config c: ConfigFields, error: String?, at: Date) -> [PRSection] {
-        var merge: [PRRow] = [], approve: [PRRow] = [], skipped: [PRRow] = []
+        var merge: [PRRow] = [], approve: [PRRow] = [], notApproved: [PRRow] = [], notMerged: [PRRow] = []
         for action in plan {
             switch action {
             case .merge(let pr, let args):
@@ -281,8 +288,9 @@ public enum PRList {
             case .skip(let url, let who, let reason, let title):
                 let ref = pullRef(url)
                 let parts = ["\(ref.repo ?? "") #\(ref.number.map(String.init) ?? "")", who == "merge" ? nil : who]
-                skipped.append(PRRow(id: "skip \(who) \(url)", mark: .skipped, title: title,
-                                     subtitle: parts.compactMap { $0 }.joined(separator: " · "), reasons: Chip.reasons(reason), url: url))
+                let row = PRRow(id: "skip \(who) \(url)", mark: .skipped, title: title,
+                                subtitle: parts.compactMap { $0 }.joined(separator: " · "), reasons: Chip.reasons(reason), url: url)
+                if who == "merge" { notMerged.append(row) } else { notApproved.append(row) }
             }
         }
         let errors = error.map { [PRRow(id: "error", mark: .error, title: "Dry run failed", subtitle: $0, wraps: true, time: .clock(at))] } ?? []
@@ -291,18 +299,19 @@ public enum PRList {
                       noteTarget: c.merge.enabled ? nil : "auto-merge", rows: merge),
             PRSection(id: "approve", title: "Would approve", count: approve.count, note: c.approve.enabled ? nil : "Auto approve is off",
                       noteTarget: c.approve.enabled ? nil : "auto-approve", rows: approve),
-            PRSection(id: "skipped", title: "Skipped", count: skipped.count, folded: true, rows: skipped),
+            PRSection(id: "not-approved", title: "Not approved", count: notApproved.count, folded: true, rows: notApproved),
+            PRSection(id: "not-merged", title: "Not merged", count: notMerged.count, folded: true, rows: notMerged),
             PRSection(id: "errors", title: "Errors", count: errors.count, rows: errors),
         ].filter { !$0.rows.isEmpty }
     }
 
     /// Activity: one section for a pass, titled with `when` and its trigger, with its counts as the note and as count
-    /// chips (ACT-1). Skips go
-    /// behind one fold line; a pass with nothing but skips is folded. A pass error is one red row. Rows written before
+    /// chips (ACT-1). Skips go behind a fold line for each function, "Not approved" and "Not merged"; with both, each
+    /// line has its count, and with one the header's "N skipped" already says it. A pass with nothing but skips is folded. A pass error is one red row. Rows written before
     /// passes stored the PR facts show "repo #number" as the title and the record line as the subtitle. A row shows its
     /// time only when its minute is not the pass's minute, which the header already shows.
     public static func activity(_ pass: PassSummary, actions: [ActionRecord], when: String) -> PRSection {
-        var rows: [PRRow] = [], skips: [PRRow] = []
+        var rows: [PRRow] = [], notApproved: [PRRow] = [], notMerged: [PRRow] = []
         if let error = pass.error {
             rows.append(PRRow(id: "\(pass.id) error", mark: .error, title: "Pass failed before any action", subtitle: error,
                               wraps: true))
@@ -319,13 +328,23 @@ public enum PRList {
                 row.subtitle = [ref, info.author, failed ? a.detail : nil].compactMap { $0 }.joined(separator: " · ")
                 if !failed { row.reasons = info.reason.map(Chip.reasons) ?? [] }
             }
-            if a.kind == .skip && !failed { skips.append(row) } else { rows.append(row) }
+            if a.kind == .skip && !failed {
+                // A skip of the user's own PR has no author; a row from before the facts were stored says "(merge)".
+                let own = a.info.map { $0.author == nil } ?? a.detail.contains(" (merge): ")
+                if own { notMerged.append(row) } else { notApproved.append(row) }
+            } else {
+                rows.append(row)
+            }
+        }
+        let both = !notApproved.isEmpty && !notMerged.isEmpty
+        let folds = [("approve", "Not approved", notApproved), ("merge", "Not merged", notMerged)].filter { !$0.2.isEmpty }.map {
+            PRSection.Fold(id: "pass \(pass.id) \($0.0)", label: both ? "\($0.2.count) \($0.1.lowercased())" : $0.1, rows: $0.2)
         }
         let counts = pass.countsText
         // In the Dry Runs scope every pass is a dry run, so the header does not say it again.
         return PRSection(id: "pass \(pass.id)", title: pass.dryRun ? when : "\(when) · \(triggerName(pass))",
                          note: counts.isEmpty ? (pass.finished == nil ? "Running" : "Nothing to do") : counts,
-                         badges: pass.countChips, folded: rows.isEmpty, rows: rows, foldedRows: skips, foldLabel: "\(skips.count) skipped")
+                         badges: pass.countChips, folded: rows.isEmpty, rows: rows, folds: folds)
     }
 
     /// Activity: the sections of the passes, newest first. Two or more finished passes in a row that only skipped (no

@@ -66,16 +66,19 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
         .approve(candidate),
         .merge(pr(1), arguments: ["pr", "merge", "1", "-R", "o/r", "--squash", "--match-head-commit", "abc"]),
         .skip(url: URL(string: "https://github.com/o/r/pull/2")!, who: "merge", reason: "needs approval", title: "PR 2"),
+        .skip(url: URL(string: "https://github.com/acme/web/pull/6")!, who: "carol", reason: "draft", title: "PR 6"),
     ]
     let sections = PRList.dryRun(plan, config: c, error: nil, at: t0)
-    #expect(sections.map(\.title) == ["Would merge", "Would approve", "Skipped"])
-    #expect(sections.map(\.note) == [nil, "Auto approve is off", nil])
+    // A skip is under the function that skipped it (D45).
+    #expect(sections.map(\.title) == ["Would merge", "Would approve", "Not approved", "Not merged"])
+    #expect(sections.map(\.note) == [nil, "Auto approve is off", nil, nil])
     // The note of a function that is off opens its Settings page.
-    #expect(sections.map(\.noteTarget) == [nil, "auto-approve", nil])
+    #expect(sections.map(\.noteTarget) == [nil, "auto-approve", nil, nil])
     #expect(sections[0].rows[0].mark == .wouldMerge && sections[0].rows[0].subtitle == "o/r #1 · into dev · squash, delete branch")
     #expect(sections[1].rows[0].mark == .wouldApproveOff && sections[1].rows[0].subtitle == "acme/web #5 · bob · no checks")
-    #expect(sections[2].folded && sections[2].rows[0].subtitle == "o/r #2")
-    #expect(sections[2].rows[0].reasons == [Chip("Needs approval", tone: .muted)])
+    #expect(sections[2].folded && sections[2].rows.map(\.subtitle) == ["acme/web #6 · carol"])
+    #expect(sections[3].folded && sections[3].rows.map(\.subtitle) == ["o/r #2"])
+    #expect(sections[3].rows[0].reasons == [Chip("Needs approval", tone: .muted)])
 
     let failed = PRList.dryRun([], config: c, error: "gh: HTTP 502", at: t0)
     #expect(failed.map(\.title) == ["Errors"])
@@ -99,8 +102,14 @@ private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord
     #expect(s.badges == [Chip("1 merged", tone: .merged), Chip("1 skipped", tone: .muted), Chip("1 error", tone: .failed)])
     #expect(s.rows.map(\.mark) == [.merged, .error])
     #expect(s.rows.map(\.subtitle) == ["o/r #1", "o/r #2 · status 1: HTTP 405"])
-    #expect(s.foldedRows.map(\.subtitle) == ["acme/web #9 · bob"] && s.foldLabel == "1 skipped")
-    #expect(s.foldedRows.map(\.reasons) == [[Chip("Draft", tone: .muted)]] && s.rows.allSatisfy { $0.reasons.isEmpty })
+    // One kind of skip: the header's "1 skipped" has the count, so the fold line has none.
+    #expect(s.folds.map(\.label) == ["Not approved"] && s.folds[0].rows.map(\.subtitle) == ["acme/web #9 · bob"])
+    #expect(s.folds[0].rows.map(\.reasons) == [[Chip("Draft", tone: .muted)]] && s.rows.allSatisfy { $0.reasons.isEmpty })
+    // Both kinds: one fold line for each function, with its count.
+    let own = Pass.Action.skip(url: URL(string: "https://github.com/o/r/pull/3")!, who: "merge", reason: "needs approval", title: "PR 3")
+    let two = PRList.activity(summary(3, counts: [.skip: 3]), actions: [record(own), record(skip), record(own)], when: "x")
+    #expect(two.folds.map(\.label) == ["1 not approved", "2 not merged"] && two.folds.map(\.rows.count) == [1, 2])
+    #expect(Set(two.folds.map(\.id)).count == 2)
     #expect(s.rows[0].url == URL(string: "https://github.com/o/r/pull/1"))
 
     // Only skips: the section is folded.
@@ -147,14 +156,14 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
                                    time: { "t\(Int($0.timeIntervalSince(t0) / 60))" })
     #expect(sections.map(\.id) == ["pass 7", "passes 4", "pass 3", "pass 2", "pass 1"])
     let group = sections[1]
-    #expect(group.title == "w4 to t6" && group.note == "3 passes, nothing to do" && group.folded && group.foldedRows.isEmpty)
+    #expect(group.title == "w4 to t6" && group.note == "3 passes, nothing to do" && group.folded && group.folds.isEmpty)
     // The grouped section keeps its plain grey note.
     #expect(group.badges.isEmpty)
     #expect(group.rows.map(\.title) == ["t6 · Schedule", "t5 · Schedule", "t4 · Schedule"])
     #expect(group.rows.map(\.subtitle) == ["2 skipped", "1 skipped", "Nothing to do"])
     #expect(group.rows.allSatisfy { $0.mark == .skipped && $0.url == nil && $0.time == nil })
     // A lone skip-only pass and a running pass stay normal sections.
-    #expect(sections[3].title == "w2 · Schedule" && sections[3].foldedRows.count == 1)
+    #expect(sections[3].title == "w2 · Schedule" && sections[3].folds.map(\.rows.count) == [1])
     #expect(sections[4].note == "Running" && sections[4].badges.isEmpty)
 }
 
@@ -165,7 +174,6 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
         ("3 unresolved review threads", .needsUser), ("label ready-to-merge missing", .needsUser),
         ("unknown merge method FAST", .needsUser),
         ("CI running", .running), ("Merge state not known yet", .running),
-        ("already approved", .ready),
         ("needs approval", .muted), ("draft", .muted), ("no auto-merge into main", .muted), ("base dev excluded", .muted),
         ("no checks", .muted), ("blocked by branch protection", .muted), ("merge state HAS_HOOKS", .muted),
         ("CI not green yet", .muted), ("many unresolved review threads", .muted), ("", .muted),

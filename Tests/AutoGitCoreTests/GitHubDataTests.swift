@@ -70,6 +70,11 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     #expect(c.title == "Add audit log export" && c.updatedAt == Date(timeIntervalSince1970: 1796634000))
     #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
     #expect(c.body.isEmpty)
+    // A PR that the user already approved is no candidate (the search index can lag); a comment by the user is not an approval.
+    let approved = theirs.replacingOccurrences(of: #""state": "COMMENTED""#, with: #""state": "APPROVED""#)
+    let other = theirs.replacingOccurrences(of: #""login": "me"}, "state": "COMMENTED""#, with: #""login": "bob"}, "state": "APPROVED""#)
+    #expect(try GitHubData.parse(response([], search: [approved])).approveCandidates.isEmpty)
+    #expect(try GitHubData.parse(response([], search: [other])).approveCandidates.count == 1)
 }
 
 @Test func parsesChangedFilesAndSkipsMissingPRs() throws {
@@ -131,7 +136,7 @@ private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
     var s = ApproveSettings()
     s.owners = ["Acme"]
     s.authors = ["a", "b"]
-    #expect(GitHubData.approveSearch(s) == "is:pr is:open archived:false org:Acme author:a author:b")
+    #expect(GitHubData.approveSearch(s) == "is:pr is:open archived:false -reviewed-by:@me org:Acme author:a author:b")
     #expect(GitHubData.query(withApprove: true, withBodies: false).contains("search(query: $q"))
     #expect(!GitHubData.query(withApprove: true, withBodies: true).contains("contexts"))
     #expect(!GitHubData.query(withApprove: false, withBodies: false).contains("search("))

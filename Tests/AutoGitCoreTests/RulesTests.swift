@@ -25,39 +25,37 @@ private var approveSettings: ApproveSettings {
 }
 
 @Test func greenPRIsApproved() {
-    #expect(ApproveRules.decide(candidate(), me: "me", settings: approveSettings) == nil)
+    #expect(ApproveRules.decide(candidate(), settings: approveSettings) == nil)
 }
 
 @Test func skipKeywordsMatchTitleOrBodyInAnyCase() {
     var s = approveSettings
     s.skipKeywords = ["wip", "Do Not Approve"]
-    #expect(ApproveRules.decide(candidate(title: "[WIP] Add export"), me: "me", settings: s) == "title has \"wip\"")
-    #expect(ApproveRules.decide(candidate(body: "Hold on.\nDO NOT APPROVE yet"), me: "me", settings: s)
+    #expect(ApproveRules.decide(candidate(title: "[WIP] Add export"), settings: s) == "title has \"wip\"")
+    #expect(ApproveRules.decide(candidate(body: "Hold on.\nDO NOT APPROVE yet"), settings: s)
             == "body has \"Do Not Approve\"")
-    #expect(ApproveRules.decide(candidate(title: "Add export", body: "Ready for review"), me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(candidate(title: "Add export", body: "Ready for review"), settings: s) == nil)
     // Without keywords, the same text approves.
-    #expect(ApproveRules.decide(candidate(title: "[WIP] Add export"), me: "me", settings: approveSettings) == nil)
+    #expect(ApproveRules.decide(candidate(title: "[WIP] Add export"), settings: approveSettings) == nil)
 }
 
 @Test func everyApproveSkipReason() {
-    #expect(ApproveRules.decide(candidate(isDraft: true), me: "me", settings: approveSettings) == "draft")
-    #expect(ApproveRules.decide(candidate(base: "master"), me: "me", settings: approveSettings) == "base master excluded")
-    let mine = [ApproveCandidate.Review(login: "Me", state: "APPROVED")]
-    #expect(ApproveRules.decide(candidate(reviews: mine), me: "me", settings: approveSettings) == "already approved")
-    #expect(ApproveRules.decide(candidate(rollup: "PENDING"), me: "me", settings: approveSettings) == "CI running")
-    #expect(ApproveRules.decide(candidate(rollup: "ERROR"), me: "me", settings: approveSettings) == "CI failing")
-    #expect(ApproveRules.decide(candidate(rollup: nil), me: "me", settings: approveSettings) == "no checks")
+    #expect(ApproveRules.decide(candidate(isDraft: true), settings: approveSettings) == "draft")
+    #expect(ApproveRules.decide(candidate(base: "master"), settings: approveSettings) == "base master excluded")
+    #expect(ApproveRules.decide(candidate(rollup: "PENDING"), settings: approveSettings) == "CI running")
+    #expect(ApproveRules.decide(candidate(rollup: "ERROR"), settings: approveSettings) == "CI failing")
+    #expect(ApproveRules.decide(candidate(rollup: nil), settings: approveSettings) == "no checks")
 }
 
 @Test func approveSettingsRelaxRules() {
     var s = approveSettings
     s.skipDrafts = false
     s.approveWithoutChecks = true
-    #expect(ApproveRules.decide(candidate(isDraft: true, rollup: nil), me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(candidate(isDraft: true, rollup: nil), settings: s) == nil)
     s.requireCIGreen = false
-    #expect(ApproveRules.decide(candidate(rollup: "FAILURE"), me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(candidate(rollup: "FAILURE"), settings: s) == nil)
     let dismissed = [ApproveCandidate.Review(login: "me", state: "DISMISSED")]
-    #expect(ApproveRules.decide(candidate(reviews: dismissed), me: "me", settings: approveSettings) == nil)
+    #expect(ApproveRules.decide(candidate(reviews: dismissed), settings: approveSettings) == nil)
 }
 
 // MARK: Merge
@@ -185,23 +183,23 @@ func mergeablePR() -> PullRequest {
     var s = approveSettings
     s.skipPaths = ["**/Migrations/**"]
     var pr = candidate()
-    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "changed files not known")
+    #expect(ApproveRules.decide(pr, settings: s) == "changed files not known")
     pr.files = ["src/App.cs", "db/Migrations/002_add_index.cs"]
     pr.changedFiles = 2
-    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "changes db/Migrations/002_add_index.cs")
+    #expect(ApproveRules.decide(pr, settings: s) == "changes db/Migrations/002_add_index.cs")
     pr.files = ["src/App.cs"]
     pr.changedFiles = 1
-    #expect(ApproveRules.decide(pr, me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(pr, settings: s) == nil)
     pr.changedFiles = 150
-    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "more than 1 changed files")
+    #expect(ApproveRules.decide(pr, settings: s) == "more than 1 changed files")
     // An exception takes test files out; a real migration in the same PR still skips it.
     s.skipPaths = ["**/Migrations/**", "!**/*.Tests/**"]
     pr.files = ["App.Tests/Migrations/MigrationTests.cs"]
     pr.changedFiles = 1
-    #expect(ApproveRules.decide(pr, me: "me", settings: s) == nil)
+    #expect(ApproveRules.decide(pr, settings: s) == nil)
     pr.files = ["App.Tests/Migrations/MigrationTests.cs", "App/Migrations/003.cs"]
     pr.changedFiles = 2
-    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "changes App/Migrations/003.cs")
+    #expect(ApproveRules.decide(pr, settings: s) == "changes App/Migrations/003.cs")
     // Without patterns, unknown files do not matter.
-    #expect(ApproveRules.decide(candidate(), me: "me", settings: approveSettings) == nil)
+    #expect(ApproveRules.decide(candidate(), settings: approveSettings) == nil)
 }

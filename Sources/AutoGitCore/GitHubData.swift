@@ -66,9 +66,10 @@ public enum GitHubData {
     /// PR bodies by PR node id.
     public typealias Bodies = [String: PRBody]
 
-    /// The search for teammates' PRs: open, not archived, in the owners' orgs, by any of the authors.
+    /// The search for teammates' PRs: open, not archived, in the owners' orgs, by any of the authors, and not yet
+    /// reviewed by the user, so GitHub does not send the PRs that the user already approved (most of them, D45).
     public static func approveSearch(_ s: ApproveSettings) -> String {
-        (["is:pr", "is:open", "archived:false"] + s.owners.map { "org:\($0)" } + s.authors.map { "author:\($0)" })
+        (["is:pr", "is:open", "archived:false", "-reviewed-by:@me"] + s.owners.map { "org:\($0)" } + s.authors.map { "author:\($0)" })
             .joined(separator: " ")
     }
 
@@ -274,6 +275,11 @@ public enum GitHubData {
         let candidates = (data.search?.nodes ?? []).compactMap { n -> ApproveCandidate? in
             guard let number = n.number, let url = n.url, let author = n.author?.login, let repo = n.repository,
                   let isDraft = n.isDraft, let base = n.baseRefName else { return nil }
+            // GitHub's search index can be minutes behind a new approval; the reviews in the reply are not.
+            let approved = (n.latestReviews?.nodes ?? []).contains {
+                $0.state == "APPROVED" && $0.author?.login.caseInsensitiveCompare(v.login) == .orderedSame
+            }
+            if approved { return nil }
             return ApproveCandidate(
                 id: n.id ?? "", number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
                 latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },

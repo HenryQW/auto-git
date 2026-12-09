@@ -324,13 +324,18 @@ struct SettingsView: View {
                 described("Install updates automatically", "Installs a new version at quit.")
             }
             .disabled(!updater.automaticChecks)
-            Picker(selection: $updater.channel) {
-                Text("Stable").tag(Updater.Channel.stable)
-                Text("Beta").tag(Updater.Channel.beta)
+            LabeledContent {
+                // As wide as its two labels, at the trailing edge as the switches are.
+                Picker("Update channel", selection: $updater.channel) {
+                    Text("Stable").tag(Updater.Channel.stable)
+                    Text("Beta").tag(Updater.Channel.beta)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
             } label: {
                 described("Update channel", "Beta gets each change. It can have bugs.")
             }
-            .pickerStyle(.segmented)
         } header: {
             Text("Updates")
         }

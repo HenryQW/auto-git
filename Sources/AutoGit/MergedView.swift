@@ -108,6 +108,7 @@ final class MergedModel {
 struct MergedPage: View {
     @Bindable var model: MergedModel
     @FocusState private var reposFocused: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let stats = model.stats
@@ -213,7 +214,8 @@ struct MergedPage: View {
             Chart(stats.weeks) { week in
                 // A part week (the first or the current one) is lighter, so its low count does not read as a slow week.
                 BarMark(x: .value("Week", week.start, unit: .weekOfYear), y: .value("Merged", week.count))
-                    .foregroundStyle(Color.accentColor.opacity(week.isPart ? 0.4 : 1))
+                    // 40 % of the accent is almost the dark background, so a part week is 60 % there.
+                    .foregroundStyle(Color.accentColor.opacity(!week.isPart ? 1 : scheme == .dark ? 0.6 : 0.4))
                     .accessibilityLabel("Week of \(week.start.formatted(date: .abbreviated, time: .omitted))"
                         + (week.partText.map { ". \($0)" } ?? ""))
                     .accessibilityValue("\(week.count) merged")
@@ -247,10 +249,14 @@ struct MergedPage: View {
     private func repoList(_ stats: MergedStats) -> some View {
         let names = stats.repos.compactMap(\.repo)
         let most = stats.repos.map(\.count).max() ?? 1
+        // The name column is as wide as the longest name (semibold, as a selected row), 160 pt at most, so the bars
+        // keep their room in a narrow window.
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        let nameWidth = min(160, ceil(stats.repos.map { ($0.label as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0))
         return VStack(alignment: .leading, spacing: 8) {
             heading("Merged per repo")
             VStack(spacing: 0) {
-                ForEach(stats.repos) { repoRow($0, most: most) }
+                ForEach(stats.repos) { repoRow($0, most: most, nameWidth: nameWidth) }
             }
             .focusable()
             .focused($reposFocused)
@@ -281,7 +287,7 @@ struct MergedPage: View {
     /// One repo: its name, a bar and its count. The bar is the accent, and grey for the "N more" row and, while a repo
     /// filter is on, for the other repos (DESIGN.md P4). The "N more" row does not react to a click.
     @ViewBuilder
-    private func repoRow(_ r: MergedStats.Repo, most: Int) -> some View {
+    private func repoRow(_ r: MergedStats.Repo, most: Int, nameWidth: CGFloat) -> some View {
         let selected = r.repo != nil && model.repo == r.repo
         let accent = r.repo != nil && (model.repo == nil || selected)
         let line = HStack(spacing: 12) {
@@ -289,7 +295,7 @@ struct MergedPage: View {
                 .fontWeight(selected ? .semibold : .regular)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(width: 160, alignment: .leading)
+                .frame(width: nameWidth, alignment: .leading)
             GeometryReader { g in
                 RoundedRectangle(cornerRadius: 2)
                     .fill(accent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))

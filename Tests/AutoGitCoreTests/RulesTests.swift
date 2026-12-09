@@ -161,3 +161,47 @@ func mergeablePR() -> PullRequest {
     pr = mergeablePR(); pr.isDraft = true; pr.mergeStateStatus = "DIRTY"
     #expect(MergeRules.block(pr, settings: s) == .draft)
 }
+
+// MARK: Skip paths
+
+@Test func pathGlobMatchesFoldersNamesAndAnyCase() {
+    let migrations = PathGlob("**/Migrations/**")
+    #expect(migrations.matches("Migrations/001.sql") && migrations.matches("src/Db/migrations/001_init.cs"))
+    #expect(!migrations.matches("src/MigrationsHelper.cs"))
+    let sql = PathGlob("*.sql")
+    #expect(sql.matches("schema.sql") && sql.matches("db/up/001.SQL") && !sql.matches("db/sql.md"))
+    let pulumi = PathGlob("infra/Pulumi.*.yaml")
+    #expect(pulumi.matches("infra/Pulumi.prod.yaml") && !pulumi.matches("infra/stacks/Pulumi.prod.yaml"))
+    #expect(PathGlob("gateway/config.json").matches("gateway/config.json") && !PathGlob("gateway/config.json").matches("x/gateway/config.json"))
+    #expect(PathGlob("a?c.txt").matches("abc.txt") && !PathGlob("a?c.txt").matches("a/c.txt"))
+    // As in .gitignore: a trailing / is the folder, a leading / or ./ is the root.
+    #expect(PathGlob("db/Migrations/").matches("db/migrations/001.cs") && PathGlob("/db/**").matches("db/x.cs"))
+    #expect(PathGlob(" ./db/** ").matches("db/x.cs") && PathGlob("Migrations/").matches("Migrations/a/b.cs"))
+    // Regex characters in a name are plain text.
+    #expect(PathGlob("api(v2).json").matches("api(v2).json") && !PathGlob("api(v2).json").matches("apiv2.json"))
+}
+
+@Test func skipPathsFailClosed() {
+    var s = approveSettings
+    s.skipPaths = ["**/Migrations/**"]
+    var pr = candidate()
+    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "changed files not known")
+    pr.files = ["src/App.cs", "db/Migrations/002_add_index.cs"]
+    pr.changedFiles = 2
+    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "changes db/Migrations/002_add_index.cs")
+    pr.files = ["src/App.cs"]
+    pr.changedFiles = 1
+    #expect(ApproveRules.decide(pr, me: "me", settings: s) == nil)
+    pr.changedFiles = 150
+    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "more than 1 changed files")
+    // An exception takes test files out; a real migration in the same PR still skips it.
+    s.skipPaths = ["**/Migrations/**", "!**/*.Tests/**"]
+    pr.files = ["App.Tests/Migrations/MigrationTests.cs"]
+    pr.changedFiles = 1
+    #expect(ApproveRules.decide(pr, me: "me", settings: s) == nil)
+    pr.files = ["App.Tests/Migrations/MigrationTests.cs", "App/Migrations/003.cs"]
+    pr.changedFiles = 2
+    #expect(ApproveRules.decide(pr, me: "me", settings: s) == "changes App/Migrations/003.cs")
+    // Without patterns, unknown files do not matter.
+    #expect(ApproveRules.decide(candidate(), me: "me", settings: approveSettings) == nil)
+}

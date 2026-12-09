@@ -91,6 +91,23 @@ enum GitHub {
                 let all = try bodies.merging(GitHubData.parseBodies(more)) { $1 }
                 snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys, bodies: all)
             }
+            // Skip paths: the files of the PRs that every other rule would approve, so a pass asks for few (D40).
+            if withApprove, !c.approve.skipPaths.isEmpty {
+                var others = c.approve
+                others.skipPaths = []
+                let ids = snap.approveCandidates
+                    .filter { !$0.id.isEmpty && ApproveRules.decide($0, me: snap.user.login, settings: others) == nil }.map(\.id)
+                for chunk in stride(from: 0, to: ids.count, by: 100).map({ Array(ids[$0..<min($0 + 100, ids.count)]) }) {
+                    guard let json = try await graphql(GitHubData.filesQuery, chunk.map { "ids[]=\($0)" }) else { return f }
+                    let files = try GitHubData.parseFiles(json)
+                    for i in snap.approveCandidates.indices {
+                        if let hit = files[snap.approveCandidates[i].id] {
+                            snap.approveCandidates[i].files = hit.paths
+                            snap.approveCandidates[i].changedFiles = hit.count
+                        }
+                    }
+                }
+            }
             f.snapshot = snap
             f.state = .signedIn(snap.user)
         } catch {

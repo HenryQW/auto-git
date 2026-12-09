@@ -81,7 +81,7 @@ public enum GitHubData {
         let approve = withApprove ? """
           search(query: $q, type: ISSUE, first: 100) {
             nodes { ... on PullRequest {
-              number title\(approveBodies ? " body" : "") url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
+              id number title\(approveBodies ? " body" : "") url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
               latestReviews(first: 100) { nodes { author { login } state } }
               commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
             } }
@@ -111,10 +111,23 @@ public enum GitHubData {
     /// `gh api graphql -f query=<this> -f ids[]=<id> ...`: the bodies of the PRs in `Snapshot.missingBodies`.
     public static let bodyQuery = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id lastEditedAt body } } }"
 
+    /// `gh api graphql -f query=<this> -f ids[]=<id> ...`: the changed files of the approve candidates that pass every
+    /// other rule, only with Skip paths (D40). 100 PRs a call at most.
+    public static let filesQuery = """
+        query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id changedFiles files(first: 100) { nodes { path } } } } }
+        """
+
+    /// Parses the reply to `filesQuery`: the listed paths and the count of changed files, by node id.
+    public static func parseFiles(_ json: Data) throws -> [String: (paths: [String], count: Int)] {
+        let d: Response.Nodes<Response.Files?> = try payload(json)
+        return Dictionary(d.nodes.compactMap { $0.map { ($0.id, ($0.files.nodes.map(\.path), $0.changedFiles)) } },
+                          uniquingKeysWith: { $1 })
+    }
+
     public struct Snapshot: Equatable, Sendable {
         public let user: GitHubUser
         public let prs: [PullRequest]
-        public let approveCandidates: [ApproveCandidate]
+        public var approveCandidates: [ApproveCandidate]
         /// The bodies of the listed PRs, the cache for the next fetch.
         public let bodies: Bodies
         /// Node ids of the listed PRs with no body; their Linear keys come from the title and branch only.
@@ -181,6 +194,7 @@ public enum GitHubData {
         }
         /// A search hit; empty for a hit that is not a PR, so every field is optional.
         struct Theirs: Decodable {
+            let id: String?
             let number: Int?
             let title: String?
             let body: String?
@@ -201,6 +215,12 @@ public enum GitHubData {
         struct DataField: Decodable {
             let viewer: Viewer
             let search: Nodes<Theirs>?
+        }
+        struct Path: Decodable { let path: String }
+        struct Files: Decodable {
+            let id: String
+            let changedFiles: Int
+            let files: Nodes<Path>
         }
         struct Body: Decodable {
             let id: String
@@ -255,7 +275,7 @@ public enum GitHubData {
             guard let number = n.number, let url = n.url, let author = n.author?.login, let repo = n.repository,
                   let isDraft = n.isDraft, let base = n.baseRefName else { return nil }
             return ApproveCandidate(
-                number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
+                id: n.id ?? "", number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
                 latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },
                 rollupState: n.commits?.nodes.last?.commit.statusCheckRollup?.state,
                 title: n.title ?? "", body: n.body ?? "", updatedAt: n.updatedAt)

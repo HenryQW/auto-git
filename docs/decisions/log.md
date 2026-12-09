@@ -289,3 +289,12 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Choice: one list in Auto Approve, as Excluded base branches is. A match is a substring in any case: a team writes "WIP", "[wip]" or "Do not approve" in many forms, and a word-boundary or regex match would need more explanation than it saves. The reason names the keyword and where it was found, so Dry Run shows why.
 - Data: the approve search asks for `body` only when the list has a keyword. Bodies are most of the bytes (D19), so an empty list costs nothing. The body is not cached across passes as My PRs bodies are: teammates' PRs change often and a pass reads them every interval.
 - Rejected: a label to skip (the user asked for text in the title or body; Auto Merge already has a required label), a regex field (hard to explain in one settings line).
+
+## D40: Skip paths for auto approve
+
+- Question (2026-12-09): Henry listed changes that a person must review: database schemas, environment config and pipelines, hand edits to a generated gateway config, breaking message and API contracts, and bulk data operations. How does Auto Git keep away from them?
+- Options: 1 skip by changed file path (picked), 2 patterns in the diff text (a diff per PR, brittle, many false hits), 3 skip by a label that a labeler workflow in each repo sets (changes in shared repos).
+- Choice: a glob list, as `.gitignore` reads, with `!` exceptions. On the user's teammates' 300 PRs merged since 2026-09-01, a draft list skipped 27 PRs, each one in a risky area. Without exceptions it also skipped PRs that changed only tests, so `!` exceptions exist.
+- A path does not tell a renamed field from a new one; any change in a contract folder goes to the user, which is the safe side.
+- Data: `files(first: 100)` and `changedFiles` in one `nodes(ids:)` call, only for candidates that pass every other rule, so a pass with no such PR makes no call. Fails closed: more files than listed, or no answer for a PR, is a skip.
+- Matching is in any case: repos spell folders in different cases, and a false skip costs one manual review, while a missed match costs a risky approval.

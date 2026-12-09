@@ -44,6 +44,8 @@ public struct ApproveCandidate: Equatable, Sendable {
         }
     }
 
+    /// The GraphQL node id, for the files query; empty in tests and demo data.
+    public let id: String
     public let number: Int
     public let url: URL
     public let repo: String
@@ -58,9 +60,16 @@ public struct ApproveCandidate: Equatable, Sendable {
     /// Empty unless the search asked for bodies, which it does only with skip keywords.
     public let body: String
     public let updatedAt: Date?
+    /// The changed file paths (first 100) and their count; nil until the files query ran (only with Skip paths).
+    public var files: [String]?
+    public var changedFiles: Int?
 
-    public init(number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
-                latestReviews: [Review], rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil) {
+    public init(id: String = "", number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
+                latestReviews: [Review], rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil,
+                files: [String]? = nil, changedFiles: Int? = nil) {
+        self.id = id
+        self.files = files
+        self.changedFiles = changedFiles
         self.number = number
         self.url = url
         self.repo = repo
@@ -87,6 +96,21 @@ public enum ApproveRules {
             return "already approved"
         }
         if s.requireCIGreen, let block = CI.block(rollup: pr.rollupState, allowWithoutChecks: s.approveWithoutChecks) { return block.text }
+        return pathBlock(pr, patterns: s.skipPaths)
+    }
+
+    /// The Skip paths check, last because it needs the files query (D40). A pattern that starts with `!` takes files
+    /// out, as in `.gitignore` (`!**/*.Tests/**`). It fails closed: with patterns set, a PR whose files are not known,
+    /// or not all listed, is not approved.
+    public static func pathBlock(_ pr: ApproveCandidate, patterns: [String]) -> String? {
+        guard !patterns.isEmpty else { return nil }
+        guard let files = pr.files, let count = pr.changedFiles else { return "changed files not known" }
+        let skip = patterns.filter { !$0.hasPrefix("!") }.map(PathGlob.init)
+        let except = patterns.filter { $0.hasPrefix("!") }.map { PathGlob(String($0.dropFirst())) }
+        if let hit = files.first(where: { f in skip.contains { $0.matches(f) } && !except.contains { $0.matches(f) } }) {
+            return "changes \(hit)"
+        }
+        if count > files.count { return "more than \(files.count) changed files" }
         return nil
     }
 }

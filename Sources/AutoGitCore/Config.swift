@@ -11,6 +11,8 @@ public struct ApproveSettings: Equatable, Sendable {
     public var excludeBases: [String] = []
     /// A PR whose title or body has one of these, in any case, is never approved.
     public var skipKeywords: [String] = []
+    /// A PR that changes a file matching one of these patterns (`PathGlob`) is never approved.
+    public var skipPaths: [String] = []
     public var reviewBody = ""
     public init() {}
 }
@@ -92,7 +94,7 @@ public struct ConfigDocument {
     public private(set) var fields: ConfigFields
 
     static let approveKeys = ["authors", "owners", "skip_drafts", "require_ci_green", "approve_without_checks",
-                              "exclude_bases", "skip_keywords", "review_body"]
+                              "exclude_bases", "skip_keywords", "skip_paths", "review_body"]
 
     public var isFlat: Bool { raw["approve"] == nil }
 
@@ -117,6 +119,7 @@ public struct ConfigDocument {
         try a("approve_without_checks") { f.approve.approveWithoutChecks = $0 }
         try a("exclude_bases") { f.approve.excludeBases = $0 }
         try a("skip_keywords") { f.approve.skipKeywords = $0 }
+        try a("skip_paths") { f.approve.skipPaths = $0 }
         try a("review_body") { f.approve.reviewBody = $0 }
         if let m = raw["merge"] {
             guard let d = m as? [String: Any] else { throw ConfigError.wrongType("merge") }
@@ -148,6 +151,7 @@ public struct ConfigDocument {
         approve["approve_without_checks"] = f.approve.approveWithoutChecks
         approve["exclude_bases"] = f.approve.excludeBases
         approve["skip_keywords"] = f.approve.skipKeywords
+        approve["skip_paths"] = f.approve.skipPaths
         approve["review_body"] = f.approve.reviewBody
         out["approve"] = approve
         var merge = (raw["merge"] as? [String: Any]) ?? [:]
@@ -213,6 +217,19 @@ public enum Validation {
         return list + [s]
     }
 
+    /// Skip paths are trimmed, with no leading `/` (GitHub's paths start at the repo root), after an optional `!`.
+    /// They match in any case.
+    public static func add(path input: String, to list: [String]) throws -> [String] {
+        var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let not = s.hasPrefix("!")
+        if not { s = s.dropFirst().trimmingCharacters(in: .whitespaces) }
+        while s.hasPrefix("/") { s.removeFirst() }
+        guard !s.isEmpty else { throw ConfigError.empty }
+        if not { s = "!" + s }
+        guard !list.contains(where: { $0.caseInsensitiveCompare(s) == .orderedSame }) else { throw ConfigError.duplicate(s) }
+        return list + [s]
+    }
+
     /// The pass interval as the user typed it, trimmed. Out of range is an error, not a value moved into the range.
     public static func interval(_ input: String) throws -> Int {
         let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -237,6 +254,7 @@ public enum Validation {
         f.approve.owners = try f.approve.owners.reduce([]) { try add(login: $1, to: $0) }
         f.approve.excludeBases = try f.approve.excludeBases.reduce([]) { try add(branch: $1, to: $0) }
         f.approve.skipKeywords = try f.approve.skipKeywords.reduce([]) { try add(keyword: $1, to: $0) }
+        f.approve.skipPaths = try f.approve.skipPaths.reduce([]) { try add(path: $1, to: $0) }
         f.merge.bases = try f.merge.bases.reduce([]) { try add(branch: $1, to: $0) }
         f.merge.requireLabel = f.merge.requireLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         f.linearTeamKeys = try f.linearTeamKeys.reduce([]) { try add(teamKey: $1, to: $0) }

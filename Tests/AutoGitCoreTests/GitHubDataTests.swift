@@ -72,9 +72,18 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     #expect(c.body.isEmpty)
 }
 
+@Test func parsesChangedFilesAndSkipsMissingPRs() throws {
+    let json = Data(#"""
+    {"data": {"nodes": [{"id": "PR_1", "changedFiles": 120, "files": {"nodes": [{"path": "db/Migrations/1.sql"}]}}, null]}}
+    """#.utf8)
+    let files = try GitHubData.parseFiles(json)
+    #expect(files.count == 1 && files["PR_1"]?.paths == ["db/Migrations/1.sql"] && files["PR_1"]?.count == 120)
+    #expect(GitHubData.query(withApprove: true, withBodies: false).contains("id number title url"))
+}
+
 @Test func approveSearchAsksBodiesOnlyForSkipKeywords() throws {
     #expect(!GitHubData.query(withApprove: true, withBodies: false).contains("body"))
-    #expect(GitHubData.query(withApprove: true, withBodies: false, approveBodies: true).contains("number title body url"))
+    #expect(GitHubData.query(withApprove: true, withBodies: false, approveBodies: true).contains("id number title body url"))
     let withBody = theirs.replacingOccurrences(of: #""number": 3,"#, with: #""number": 3, "body": "WIP, do not approve","#)
     let c = try #require(GitHubData.parse(response([], search: [withBody])).approveCandidates.first)
     #expect(c.body == "WIP, do not approve")

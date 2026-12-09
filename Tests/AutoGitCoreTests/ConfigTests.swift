@@ -53,6 +53,7 @@ private func tempFile(_ text: String) throws -> URL {
     #expect(approve["skip_drafts"] as? Bool == false)
     #expect(approve["review_body"] as? String == "")
     #expect(approve["skip_keywords"] as? [String] == [])
+    #expect(approve["skip_paths"] as? [String] == [])
     let back = try ConfigDocument.load(from: url)
     #expect(!back.isFlat)
     #expect(back.fields == doc.fields)
@@ -110,6 +111,10 @@ private func tempFile(_ text: String) throws -> URL {
     #expect(try Validation.add(keyword: "  do not approve ", to: []) == ["do not approve"])
     #expect(throws: ConfigError.duplicate("wip")) { try Validation.add(keyword: "wip", to: ["WIP"]) }
     #expect(throws: ConfigError.empty) { try Validation.add(keyword: " ", to: []) }
+    #expect(try Validation.add(path: " /**/Migrations/** ", to: []) == ["**/Migrations/**"])
+    #expect(try Validation.add(path: "! /**/*.Tests/**", to: []) == ["!**/*.Tests/**"])
+    #expect(throws: ConfigError.empty) { try Validation.add(path: "!", to: []) }
+    #expect(throws: ConfigError.duplicate("*.SQL")) { try Validation.add(path: "*.SQL", to: ["*.sql"]) }
 }
 
 @Test func intervalRules() throws {

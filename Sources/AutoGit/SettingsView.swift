@@ -27,6 +27,7 @@ final class SettingsModel {
     let owners = ListEditorModel()
     let bases = ListEditorModel()
     let keywords = ListEditorModel()
+    let paths = ListEditorModel()
     let teams = ListEditorModel()
     let mergeBases = ListEditorModel()
     /// Open at login, from the system's login item record for this app.
@@ -376,6 +377,9 @@ struct SettingsView: View {
             ListEditor(title: "Skip keywords", help: "PRs with one of these in the title or body are never approved. Any case.",
                        placeholder: "Keyword", items: model.fields.approve.skipKeywords, model: model.keywords,
                        add: Validation.add(keyword:to:), save: { try model.save(\.approve.skipKeywords, $0) })
+            ListEditor(title: "Skip paths", help: "PRs that change a matching file are never approved. **/ is any folder, * any name, ! an exception.",
+                       placeholder: "**/Migrations/**", items: model.fields.approve.skipPaths, model: model.paths,
+                       add: Validation.add(path:to:), save: { try model.save(\.approve.skipPaths, $0) })
         }
         .dimmed(off)
     }

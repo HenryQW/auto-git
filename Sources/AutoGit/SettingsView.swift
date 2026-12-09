@@ -26,6 +26,7 @@ final class SettingsModel {
     let authors = ListEditorModel()
     let owners = ListEditorModel()
     let bases = ListEditorModel()
+    let keywords = ListEditorModel()
     let teams = ListEditorModel()
     let mergeBases = ListEditorModel()
     /// Open at login, from the system's login item record for this app.
@@ -372,6 +373,9 @@ struct SettingsView: View {
             ListEditor(title: "Excluded base branches", help: "PRs into these branches are never approved.",
                        placeholder: "Branch name", items: model.fields.approve.excludeBases, model: model.bases,
                        add: Validation.add(branch:to:), save: { try model.save(\.approve.excludeBases, $0) })
+            ListEditor(title: "Skip keywords", help: "PRs with one of these in the title or body are never approved. Any case.",
+                       placeholder: "Keyword", items: model.fields.approve.skipKeywords, model: model.keywords,
+                       add: Validation.add(keyword:to:), save: { try model.save(\.approve.skipKeywords, $0) })
         }
         .dimmed(off)
     }

@@ -69,6 +69,15 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     #expect(c.author == "alice" && c.repo == "o/r" && c.rollupState == "SUCCESS")
     #expect(c.title == "Add audit log export" && c.updatedAt == Date(timeIntervalSince1970: 1796634000))
     #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
+    #expect(c.body.isEmpty)
+}
+
+@Test func approveSearchAsksBodiesOnlyForSkipKeywords() throws {
+    #expect(!GitHubData.query(withApprove: true, withBodies: false).contains("body"))
+    #expect(GitHubData.query(withApprove: true, withBodies: false, approveBodies: true).contains("number title body url"))
+    let withBody = theirs.replacingOccurrences(of: #""number": 3,"#, with: #""number": 3, "body": "WIP, do not approve","#)
+    let c = try #require(GitHubData.parse(response([], search: [withBody])).approveCandidates.first)
+    #expect(c.body == "WIP, do not approve")
 }
 
 private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }

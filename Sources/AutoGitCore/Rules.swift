@@ -55,10 +55,12 @@ public struct ApproveCandidate: Equatable, Sendable {
     /// GitHub's check rollup state; nil when the head commit has no checks.
     public let rollupState: String?
     public let title: String
+    /// Empty unless the search asked for bodies, which it does only with skip keywords.
+    public let body: String
     public let updatedAt: Date?
 
     public init(number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
-                latestReviews: [Review], rollupState: String?, title: String = "", updatedAt: Date? = nil) {
+                latestReviews: [Review], rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil) {
         self.number = number
         self.url = url
         self.repo = repo
@@ -68,6 +70,7 @@ public struct ApproveCandidate: Equatable, Sendable {
         self.latestReviews = latestReviews
         self.rollupState = rollupState
         self.title = title
+        self.body = body
         self.updatedAt = updatedAt
     }
 }
@@ -77,6 +80,9 @@ public enum ApproveRules {
     public static func decide(_ pr: ApproveCandidate, me: String, settings s: ApproveSettings) -> String? {
         if s.skipDrafts && pr.isDraft { return "draft" }
         if s.excludeBases.contains(pr.base) { return "base \(pr.base) excluded" }
+        // Any case, anywhere in the text: "wip" also finds "[WIP]".
+        if let k = s.skipKeywords.first(where: { pr.title.localizedCaseInsensitiveContains($0) }) { return "title has \"\(k)\"" }
+        if let k = s.skipKeywords.first(where: { pr.body.localizedCaseInsensitiveContains($0) }) { return "body has \"\(k)\"" }
         if pr.latestReviews.contains(where: { $0.login.caseInsensitiveCompare(me) == .orderedSame && $0.state == "APPROVED" }) {
             return "already approved"
         }

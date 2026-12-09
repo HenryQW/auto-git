@@ -13,9 +13,9 @@ import Testing
 // MARK: Approve
 
 private func candidate(isDraft: Bool = false, base: String = "dev", reviews: [ApproveCandidate.Review] = [],
-                       rollup: String? = "SUCCESS") -> ApproveCandidate {
+                       rollup: String? = "SUCCESS", title: String = "", body: String = "") -> ApproveCandidate {
     ApproveCandidate(number: 1, url: URL(string: "https://github.com/o/r/pull/1")!, repo: "o/r", author: "alice",
-                     isDraft: isDraft, base: base, latestReviews: reviews, rollupState: rollup)
+                     isDraft: isDraft, base: base, latestReviews: reviews, rollupState: rollup, title: title, body: body)
 }
 
 private var approveSettings: ApproveSettings {
@@ -26,6 +26,17 @@ private var approveSettings: ApproveSettings {
 
 @Test func greenPRIsApproved() {
     #expect(ApproveRules.decide(candidate(), me: "me", settings: approveSettings) == nil)
+}
+
+@Test func skipKeywordsMatchTitleOrBodyInAnyCase() {
+    var s = approveSettings
+    s.skipKeywords = ["wip", "Do Not Approve"]
+    #expect(ApproveRules.decide(candidate(title: "[WIP] Add export"), me: "me", settings: s) == "title has \"wip\"")
+    #expect(ApproveRules.decide(candidate(body: "Hold on.\nDO NOT APPROVE yet"), me: "me", settings: s)
+            == "body has \"Do Not Approve\"")
+    #expect(ApproveRules.decide(candidate(title: "Add export", body: "Ready for review"), me: "me", settings: s) == nil)
+    // Without keywords, the same text approves.
+    #expect(ApproveRules.decide(candidate(title: "[WIP] Add export"), me: "me", settings: approveSettings) == nil)
 }
 
 @Test func everyApproveSkipReason() {

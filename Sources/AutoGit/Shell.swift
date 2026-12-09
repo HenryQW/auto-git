@@ -82,7 +82,8 @@ enum GitHub {
         }
         do {
             let search = withApprove ? ["q=\(GitHubData.approveSearch(c.approve))"] : []
-            guard let json = try await graphql(GitHubData.query(withApprove: withApprove, withBodies: bodies.isEmpty), search)
+            guard let json = try await graphql(GitHubData.query(withApprove: withApprove, withBodies: bodies.isEmpty,
+                                                                approveBodies: !c.approve.skipKeywords.isEmpty), search)
             else { return f }
             var snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys, bodies: bodies)
             if !snap.missingBodies.isEmpty {

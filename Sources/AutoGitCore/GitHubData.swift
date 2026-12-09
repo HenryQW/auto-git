@@ -74,13 +74,14 @@ public enum GitHubData {
 
     /// `gh api graphql -f query=<this> [-f q=<approveSearch>]`. `states: OPEN` leaves out closed and merged PRs.
     /// `viewer.pullRequests` answers in about 1.2 s, the search API in about 2 s (measured 2026-12-07), so My PRs
-    /// asks without the approve search. Bodies are most of the bytes, so they come only `withBodies` (D19).
+    /// asks without the approve search. Bodies are most of the bytes, so they come only `withBodies` (D19), and the
+    /// search's only `approveBodies`, for skip keywords (D39).
     /// shortcut: first 100 PRs of each list; page through if a list grows past that.
-    public static func query(withApprove: Bool, withBodies: Bool) -> String {
+    public static func query(withApprove: Bool, withBodies: Bool, approveBodies: Bool = false) -> String {
         let approve = withApprove ? """
           search(query: $q, type: ISSUE, first: 100) {
             nodes { ... on PullRequest {
-              number title url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
+              number title\(approveBodies ? " body" : "") url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
               latestReviews(first: 100) { nodes { author { login } state } }
               commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
             } }
@@ -182,6 +183,7 @@ public enum GitHubData {
         struct Theirs: Decodable {
             let number: Int?
             let title: String?
+            let body: String?
             let updatedAt: Date?
             let url: URL?
             let isDraft: Bool?
@@ -256,7 +258,7 @@ public enum GitHubData {
                 number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
                 latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },
                 rollupState: n.commits?.nodes.last?.commit.statusCheckRollup?.state,
-                title: n.title ?? "", updatedAt: n.updatedAt)
+                title: n.title ?? "", body: n.body ?? "", updatedAt: n.updatedAt)
         }
         return Snapshot(user: GitHubUser(login: v.login, avatarURL: v.avatarUrl), prs: prs, approveCandidates: candidates,
                         bodies: known, missingBodies: missing)

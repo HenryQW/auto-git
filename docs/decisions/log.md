@@ -282,3 +282,10 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 
 - Question (2026-12-09): Henry found "base main not in merge bases" too long and not clear.
 - Choice: "no auto-merge into main". It says what Auto Git does not do and names the branch; the fix is the Auto Merge setting Base branches. "Merge bases" read as the git term (the common ancestor of two commits). Older rows in the record keep the old text, which stays grey like any other text (LST-4).
+
+## D39: Skip keywords for auto approve
+
+- Question (2026-12-09): Henry asked to skip the approval of a PR whose title or body has a keyword.
+- Choice: one list in Auto Approve, as Excluded base branches is. A match is a substring in any case: a team writes "WIP", "[wip]" or "Do not approve" in many forms, and a word-boundary or regex match would need more explanation than it saves. The reason names the keyword and where it was found, so Dry Run shows why.
+- Data: the approve search asks for `body` only when the list has a keyword. Bodies are most of the bytes (D19), so an empty list costs nothing. The body is not cached across passes as My PRs bodies are: teammates' PRs change often and a pass reads them every interval.
+- Rejected: a label to skip (the user asked for text in the title or body; Auto Merge already has a required label), a regex field (hard to explain in one settings line).

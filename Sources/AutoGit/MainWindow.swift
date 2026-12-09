@@ -104,6 +104,7 @@ struct MainView: View {
             case .general, .autoApprove, .autoMerge, .linear: SettingsView(model: model.settings, page: page)
             }
         }
+        .background(TitlebarSeparator())
         // Tall enough for the sidebar's head, every page and its foot, with no scrolling.
         .frame(minWidth: 600, minHeight: 428)
         .onAppear {
@@ -206,4 +207,18 @@ struct Signature: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5))
         .padding(8)
     }
+}
+
+/// The titlebar separator line starts left of the sidebar's edge, a 5 pt step (macOS 27). Without it, the toolbar
+/// and the page meet with no line, as in the sidebar column.
+private struct TitlebarSeparator: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.titlebarSeparatorStyle = .none
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) {}
 }

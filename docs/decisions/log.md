@@ -305,3 +305,10 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Choice: A (Henry picked it). The mark of an open PR takes the tone and a shape of its first reason (PRS-2), in the menu and in My PRs, so the two agree. A ready PR and a draft keep the CI mark. The badge and the chips do not change.
 - Why not the reason text in colour (B): macOS draws menu badges with no colour, and a coloured text run in a SwiftUI menu was not proven; a coloured non-template image is what the menu already draws. B would also show two colours on one row (a green CI dot, a red reason).
 - CI stays visible: a failing or running CI is a reason chip.
+
+## D42: A shorter menu with one status item
+
+- Question (2026-12-09): Henry found the menu bar menu long and its colour weak (17 rows, three grey status lines). Mockups in `.context/mockups/menu-tidy.html`.
+- Choice: A (Henry picked it). The account row and the two status lines become one two-line status item with a dot in the state colour; a click opens Activity, so the Activity item goes. Check for Updates… leaves the menu (the sidebar and the app menu have it). "Open My PRs" becomes "Open Auto Git", which opens the last page. 11 rows with one PR.
+- The account shows in the window toolbar; a gh problem replaces the state line in red, so the menu still says when passes cannot run.
+- Rejected: B (also drop Dry Run; it is a quick check worth one row), C (same items, only tidier; it keeps the length that Henry asked to cut).

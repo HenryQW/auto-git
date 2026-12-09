@@ -223,3 +223,23 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
     #expect(short.sections.map(\.rows.count) == [1, 1, 1] && short.hidden == 2)
     #expect(PRList.menu(PRList.myPRs([pr(4, draft: true)], config: ConfigFields())).sections.isEmpty)
 }
+
+// MARK: Menu status (D42)
+
+@Test func menuStatusColoursTheStateAndShortensTheLastPass() {
+    let now = Date(timeIntervalSince1970: 1796700000)
+    let due = now.addingTimeInterval(90)
+    let today = PassSummary(id: 1, started: now.addingTimeInterval(-600), finished: now, source: .app, trigger: .schedule,
+                            dryRun: false, error: nil, counts: [.skip: 31])
+    let ok = MenuStatus(isOn: true, passRunning: false, due: due, now: now, problem: nil, recordError: nil, last: today)
+    #expect(ok.title == "Running · next pass in 2 min" && ok.tone == .ready)
+    #expect(ok.detail.hasPrefix("Last pass ") && ok.detail.hasSuffix(" · 31 skipped") && !ok.detail.contains("2026"))
+    #expect(MenuStatus(isOn: false, passRunning: false, due: due, now: now, problem: nil, recordError: nil, last: nil).tone == .muted)
+    #expect(MenuStatus(isOn: true, passRunning: true, due: due, now: now, problem: nil, recordError: nil, last: nil).tone == .running)
+    // gh, the record and a failed pass are red; the gh warning replaces the state line.
+    let noGH = MenuStatus(isOn: true, passRunning: false, due: due, now: now, problem: "Not signed in to GitHub CLI", recordError: nil, last: today)
+    #expect(noGH.title == "Not signed in to GitHub CLI" && noGH.tone == .failed)
+    let failed = PassSummary(id: 2, started: now, finished: now, source: .app, trigger: .schedule, dryRun: false, error: "offline", counts: [.error: 1])
+    #expect(MenuStatus(isOn: true, passRunning: false, due: due, now: now, problem: nil, recordError: nil, last: failed).tone == .failed)
+    #expect(MenuStatus(isOn: true, passRunning: false, due: due, now: now, problem: nil, recordError: "locked", last: nil).detail == "Cannot read the record: locked")
+}

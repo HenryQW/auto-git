@@ -123,17 +123,13 @@ final class AppModel {
     var menuBarNeedsYou: Int { menuBarCount == nil ? 0 : prs.needsYouCount ?? 0 }
 
     var statusText: String {
-        guard isOn else { return "Stopped" }
-        if passRunning { return "Running, pass in progress" }
-        let due = Pass.nextDue(last: lastPass, intervalMinutes: intervalMinutes)
-        let minutes = max(0, Int((due.timeIntervalSince(now) / 60).rounded(.up)))
-        return minutes == 0 ? "Running, next pass now" : "Running, next pass in \(minutes) min"
+        MenuStatus.state(isOn: isOn, passRunning: passRunning, due: Pass.nextDue(last: lastPass, intervalMinutes: intervalMinutes), now: now)
     }
 
-    var lastRunText: String {
-        if let summaryError { return "Cannot read the record: \(summaryError)" }
-        guard let summary else { return "No passes in the record" }
-        return "Last pass \(summary.started.formatted(date: .abbreviated, time: .shortened)): \(summary.countsText)"
+    /// The status item of the menu (MNU-1, D42).
+    var menuStatus: MenuStatus {
+        MenuStatus(isOn: isOn, passRunning: passRunning, due: Pass.nextDue(last: lastPass, intervalMinutes: intervalMinutes), now: now,
+                   problem: prs.github?.menuWarning, recordError: summaryError, last: summary)
     }
 
     func start() {
@@ -379,20 +375,21 @@ struct AppCommands: Commands {
     }
 }
 
-/// The quick switch: the account, the state and the last pass, then the commands. Items have no colour (DESIGN.md P4).
+/// The quick switch: the status item, then the commands. Only state has colour: the status dot and the PR marks
+/// (DESIGN.md P4, D42); the account, Activity and Check for Updates are in the window.
 struct MenuContent: View {
     @Bindable var model: AppModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        switch model.prs.github {
-        case .signedIn(let user): row("GitHub: \(user.login)", "person.crop.circle")
-        case let state?: row(state.menuWarning ?? "", "exclamationmark.triangle")
-        case nil: row("GitHub: checking", "person.crop.circle")
+        // A click opens Activity, where the last pass is in full.
+        let status = model.menuStatus
+        Button { model.show(.activity, openWindow) } label: {
+            Image(nsImage: Self.mark(status.dot, size: 8))
+            Text(status.title)
+            Text(status.detail)
         }
-        Divider()
-        row(model.statusText, !model.isOn ? "pause.circle" : model.passRunning ? "arrow.triangle.2.circlepath" : "timer")
-        row(model.lastRunText, "clock")
+        .accessibilityLabel("\(status.title). \(status.detail)")
         Divider()
         if model.isOn {
             item("Stop", "stop.fill") { model.stop() }
@@ -409,13 +406,10 @@ struct MenuContent: View {
             openPRs
         } else {
             item("My PRs: \(model.prs.menuText)", Page.myPRs.symbol) { model.show(.myPRs, openWindow) }
+                .keyboardShortcut("1")
         }
-        item("Activity", Page.activity.symbol) { model.show(.activity, openWindow) }
-        Divider()
         item("Settings…", "gearshape") { model.show(.general, openWindow) }
             .keyboardShortcut(",")
-        item("Check for Updates…", "arrow.down.circle") { Updater.shared.check() }
-            .disabled(!Updater.shared.canUpdate)
         Divider()
         item("Quit Auto Git", "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
@@ -439,15 +433,20 @@ struct MenuContent: View {
                 }
             }
         }
-        item(menu.hidden > 0 ? "Show All \(model.prs.prs.count) in My PRs" : "Open My PRs", Page.myPRs.symbol) {
-            model.show(.myPRs, openWindow)
+        Divider()
+        if menu.hidden > 0 {
+            item("Show All \(model.prs.prs.count) in My PRs", Page.myPRs.symbol) { model.show(.myPRs, openWindow) }
+                .keyboardShortcut("1")
+        } else {
+            // The page that was open last.
+            item("Open Auto Git", "macwindow") { model.show(model.window.page ?? .myPRs, openWindow) }
+                .keyboardShortcut("1")
         }
-        .keyboardShortcut("1")
     }
 
     /// A row mark in its colour: a menu draws its images as templates (one colour) unless the image says otherwise.
-    private static func mark(_ m: RowMark) -> NSImage {
-        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+    private static func mark(_ m: RowMark, size: CGFloat = 11) -> NSImage {
+        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(hierarchicalColor: m.tone.nsColor))
         let image = NSImage(systemSymbolName: m.symbol, accessibilityDescription: m.name)?.withSymbolConfiguration(config) ?? NSImage()
         image.isTemplate = false
@@ -456,11 +455,6 @@ struct MenuContent: View {
 
     /// A menu does not cut a long title, so the menu would grow to its width.
     private static func cut(_ s: String) -> String { s.count > 50 ? s.prefix(49) + "…" : s }
-
-    /// A menu label row (not clickable) with an icon.
-    private func row(_ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-    }
 
     private func item(_ title: String, _ symbol: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: symbol) }.disabled(disabled)

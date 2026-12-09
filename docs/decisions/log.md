@@ -353,3 +353,11 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - The look does not change, with one exception: the title of a Settings page loses its tracking of -0.4, because the system font tracks each size itself.
 - Waived, each with `// style-ok:` on its line: the two colours of the author link (a system link colour fails 4.5:1 on a selected row), the radius of 2 on the 10 pt bar of the Merged chart (4 makes it a pill), and the tracked section label.
 - Left out: `StatusChip` of the starter, because `ChipView` also draws a chip on a selected row. Gaps that are not on the spacing scale (2, 3, 5, 6 and 10 pt in about 25 lines) stay: the check does not read spacing, and a change of row and chip sizes needs mockups and Henry's pick. New code uses `Space`.
+
+## D47: A shot list, and one command for the installed app
+
+- Question (2026-12-10): which repeated steps of the UI work become scripts. In the sessions of D19 to D46 an agent ran the capture commands more than 100 times with a harness that only `.context/` had, and typed the install, relaunch and check steps 32 times.
+- Choice: `Scripts/shots.txt` is the list of the 51 demo windows (each page in light, dark, minimum and tall, and each state). The scripts that take them and compare two builds pixel by pixel are in the `macos-app` skill (`ui-checks.md`), because every app of Henry uses them; this repo has only the list.
+- `make install-verify` installs, opens the new build in place of the running one, and prints one line. It fails when the signer is not `Auto Git Self-Signed` or `schedulerOn` is not 1.
+- Check: the compare of the build before D46 with the build after it gave the same result as the old harness: 35 shots with 0 changed pixels, and the title box of the 16 Settings shots.
+- Rejected: the scripts in this repo (a second copy for each app), and a compare in `make test` (it needs a screen that is not locked).

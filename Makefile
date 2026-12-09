@@ -1,4 +1,4 @@
-.PHONY: build test check-private check-style clean cert app dev-app run-dev install-app run-app
+.PHONY: build test check-private check-style check-scripts clean cert app dev-app run-dev install-app install-verify run-app
 
 APP_NAME := Auto Git
 APP_ID := com.henryqw.auto-git
@@ -20,7 +20,7 @@ build:
 	swift build -c release
 
 # Command Line Tools: swift test does not find the Swift Testing macros without this plugin path.
-test: check-private check-style
+test: check-private check-style check-scripts
 	swift test -Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS)
 
 # The repo is public: no private term from the user's config (or ~/.config/auto-git/private-words) in files or commits.
@@ -34,6 +34,9 @@ check-private:
 check-style:
 	bash Scripts/check-style-test.sh
 	bash Scripts/check-style.sh Sources
+
+check-scripts:
+	bash Scripts/install-verify-test.sh
 
 clean:
 	swift package clean
@@ -75,6 +78,11 @@ install-app: app
 	mkdir -p "$(INSTALL_DIR)"
 	rm -rf "$(INSTALL_DIR)/$(APP_NAME).app"
 	ditto "$(APP)" "$(INSTALL_DIR)/$(APP_NAME).app"
+
+# Installs, opens the new build in place of the running one, and prints its state in one line. It fails when the signer
+# is not the app's identity or the scheduler is off. The scheduler of the installed app is the user's and stays on.
+install-verify: install-app
+	bash Scripts/install-verify.sh "$(INSTALL_DIR)/$(APP_NAME).app" $(APP_ID) --relaunch --signer "$(APP_NAME) Self-Signed" --default schedulerOn=1
 
 run-app: install-app
 	open "$(INSTALL_DIR)/$(APP_NAME).app"

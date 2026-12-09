@@ -95,6 +95,7 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(230)
         } detail: {
             let page = window.page ?? .myPRs
+            Group {
             switch page {
             case .myPRs: MyPRsPage(model: model.prs, list: window.myPRs) { await model.manual($0) }
             case .dryRun: DryRunPage(model: model.dryRun, list: window.dryRun) { if let page = Page(rawValue: $0) { window.page = page } }
@@ -103,6 +104,8 @@ struct MainView: View {
             // One branch for every Settings page, so a change of page keeps the view and its save bar.
             case .general, .autoApprove, .autoMerge, .linear: SettingsView(model: model.settings, page: page)
             }
+            }
+            .noToolbarBackground()
         }
         .background(TitlebarSeparator())
         // Tall enough for the sidebar's head, every page and its foot, with no scrolling.
@@ -110,7 +113,7 @@ struct MainView: View {
         .onAppear {
             // A regular app while the window is open: a Dock icon, Command-Tab and the app menus (as Rounds does).
             NSApp.setActivationPolicy(.regular)
-            if !Demo.isOn { NSApp.activate(ignoringOtherApps: true) }
+            if !Demo.isOn || Demo.takesFocus { NSApp.activate(ignoringOtherApps: true) }
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
@@ -221,4 +224,13 @@ private struct TitlebarSeparator: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ nsView: Probe, context: Context) {}
+}
+
+
+private extension View {
+    /// The active window draws the toolbar background over the page from 5 pt left of the sidebar edge (macOS 27),
+    /// a step at the corner (WIN-5). Without it, the page runs up under the title, as the sidebar does.
+    @ViewBuilder func noToolbarBackground() -> some View {
+        if #available(macOS 15, *) { toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } else { self }
+    }
 }

@@ -91,7 +91,7 @@ struct MainView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 8) { header }
-            .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { reportBug; Signature() } }
+            .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { checkForUpdates; reportBug; Signature() } }
             .navigationSplitViewColumnWidth(230)
         } detail: {
             let page = window.page ?? .myPRs
@@ -131,24 +131,37 @@ struct MainView: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     }
 
+    /// Check for Updates… as in Rounds (UPD-1); off where Sparkle does not run (UPD-3).
+    private var checkForUpdates: some View {
+        footButton("Check for Updates…", "arrow.down.circle", id: "updates", help: "Look for a new version of Auto Git now") {
+            Updater.shared.check()
+        }
+        .disabled(!Updater.shared.canUpdate)
+    }
+
     /// Opens a new GitHub issue with the versions filled in.
     private var reportBug: some View {
-        Button {
+        footButton("Report a Bug", "ladybug", id: "bug", help: "Open a new GitHub issue with the versions filled in") {
             NSWorkspace.shared.open(Self.bugReportURL)
-        } label: {
+        }
+    }
+
+    private func footButton(_ title: String, _ symbol: String, id: String, help: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             // The icon centres at 26 pt and the text starts at 40 pt, as in the sidebar items.
             HStack(spacing: 4) {
-                Image(systemName: "ladybug").frame(width: 20)
-                Text("Report a Bug")
+                Image(systemName: symbol).frame(width: 20)
+                Text(title)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(Color.primary.opacity(window.hovered == "bug" ? 0.08 : 0), in: .rect(cornerRadius: 6))
+            .background(Color.primary.opacity(window.hovered == id ? 0.08 : 0), in: .rect(cornerRadius: 6))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { if $0 { window.hovered = "bug" } else if window.hovered == "bug" { window.hovered = nil } }
-        .help("Open a new GitHub issue with the versions filled in")
+        .onHover { if $0 { window.hovered = id } else if window.hovered == id { window.hovered = nil } }
+        .help(help)
         .padding(.horizontal, 8)
     }
 

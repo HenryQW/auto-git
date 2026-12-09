@@ -1,4 +1,4 @@
-.PHONY: build test check-private clean cert app dev-app run-dev install-app run-app
+.PHONY: build test check-private check-style clean cert app dev-app run-dev install-app run-app
 
 APP_NAME := Auto Git
 APP_ID := com.henryqw.auto-git
@@ -20,7 +20,7 @@ build:
 	swift build -c release
 
 # Command Line Tools: swift test does not find the Swift Testing macros without this plugin path.
-test: check-private
+test: check-private check-style
 	swift test -Xswiftc -plugin-path -Xswiftc $(TESTING_PLUGINS)
 
 # The repo is public: no private term from the user's config (or ~/.config/auto-git/private-words) in files or commits.
@@ -29,6 +29,11 @@ test: check-private
 check-private:
 	python3 -I Scripts/check-private-test.py
 	python3 -I Scripts/check-private.py
+
+# The looks that DESIGN.md rules out (shadow, custom font or colour, heavy weight, tracking, a radius off the scale).
+check-style:
+	bash Scripts/check-style-test.sh
+	bash Scripts/check-style.sh Sources
 
 clean:
 	swift package clean

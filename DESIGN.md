@@ -29,12 +29,18 @@ A quiet switch. The menu bar icon says if Auto Git is started; the menu says whe
 - Content is never glass: lists, tables, documents and charts sit on the window background.
 - No glass on glass.
 - Toolbar: items grouped by function and frequency; one primary action is prominent; secondary actions go in a "more" menu. Do not put a text button next to an icon button.
-- One layout grid: 8 pt insets and gaps, system default spacing inside controls.
-- Density is compact and aligned. No boxes for decoration.
+- Hierarchy by lift, not by shadow. A window has at most three levels: the window background, a lifted box, and a hover fill. A box that groups content is one small step of the primary colour (4 %) with a separator hairline (`lifted()`); hover is the primary colour at 8 % (`hoverFill`). The system draws the shadows of what floats (popovers, menus, sheets); the app draws none.
+- No pure black and no pure white surface. System backgrounds only: they carry the tint of the appearance.
+- One spacing scale on a 4 pt base: 4, 8, 12, 16, 24, 32 (`Space`), with 8 pt for most insets and gaps. System default spacing inside controls.
+- One radius scale for custom shapes: 4 for a chip, 6 for a row or a hover fill, 8 for a box, 12 for a card (`Radius`). No pill shapes; a segmented control is the tab.
+- A list row is dense: a state mark, the title, the subtitle, state as chips (`ChipView`), and the time at the trailing edge. The sizes are in LST-2.
+- Density is compact and aligned. No boxes for decoration. Content comes first, and the toolbar and the sidebar stay quiet.
 
 ## Type, symbols and numbers
 
-- System text styles only. Numbers that change use monospaced digits.
+- System text styles only, in three weights: regular, medium and semibold. No tracking: the system font tracks each size itself. The one exception is a section label, which is taxonomy and not a title: caption, semibold, tracked 0.4, secondary (`sectionLabel()`).
+- Two levels of text to read: primary (titles, values) and secondary (subtitles, explanations, metadata, counts). Tertiary is only for placeholders and disabled text. No custom grey.
+- Monospaced only for code, identifiers and numbers. Numbers that change use monospaced digits.
 - SF Symbols for system concepts. A custom symbol only when the domain needs it, drawn to match SF Symbols.
 - The app icon is layered and checked in the default, dark, clear and tinted appearances.
 

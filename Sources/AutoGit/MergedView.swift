@@ -201,8 +201,7 @@ struct MergedPage: View {
     }
 
     private func heading(_ text: String) -> some View {
-        // A small tracked label, as the list section headers.
-        Text(text).font(.caption.weight(.semibold)).tracking(0.4).foregroundStyle(.secondary)
+        Text(text).sectionLabel()
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -297,7 +296,7 @@ struct MergedPage: View {
                 .truncationMode(.middle)
                 .frame(width: nameWidth, alignment: .leading)
             GeometryReader { g in
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: 2) // style-ok: a 10 pt bar; a radius of 4 makes it a pill
                     .fill(accent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
                     .frame(width: max(2, g.size.width * CGFloat(r.count) / CGFloat(max(most, 1))))
             }
@@ -308,7 +307,7 @@ struct MergedPage: View {
         .padding(.vertical, 4)
         if let name = r.repo {
             line
-                .background(Color.primary.opacity(model.hovered == name ? 0.08 : 0), in: .rect(cornerRadius: 6))
+                .hoverFill(model.hovered == name)
                 .contentShape(.rect)
                 .onTapGesture {
                     model.toggle(name)

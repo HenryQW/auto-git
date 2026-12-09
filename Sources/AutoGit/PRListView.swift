@@ -203,7 +203,7 @@ struct PRListView<Empty: View>: View {
             .fixedSize()
             .background {
                 // Outside the layout, so the link stays aligned with the title.
-                RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(state.hovered == hoverID ? 0.08 : 0)).padding(-2)
+                RoundedRectangle(cornerRadius: Radius.chip).fill(Color.primary.opacity(state.hovered == hoverID ? Fill.hover : 0)).padding(-2)
             }
             .onHover { state.hover(hoverID, $0) }
             .help("Open the Settings page to turn it on")
@@ -258,7 +258,7 @@ struct PRListView<Empty: View>: View {
             .lineLimit(1)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Color.primary.opacity(state.hovered == hoverID ? 0.08 : 0), in: .rect(cornerRadius: 6))
+            .hoverFill(state.hovered == hoverID)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -273,8 +273,7 @@ struct PRListView<Empty: View>: View {
 
     private func sectionTitle(_ s: PRSection) -> some View {
         HStack(spacing: 8) {
-            // A small tracked label: section names are taxonomy, not titles.
-            Text(s.title).tracking(0.4)
+            Text(s.title).sectionLabel()
             if let count = s.count { Text("\(count)").monospacedDigit().foregroundStyle(.secondary) }
         }
         .fixedSize()
@@ -308,7 +307,7 @@ struct PRListView<Empty: View>: View {
             .padding(.leading, 32)
             .padding(.trailing, 8)
             .padding(.vertical, 3)
-            .background(Color.primary.opacity(state.hovered == hoverID ? 0.08 : 0), in: .rect(cornerRadius: 6))
+            .hoverFill(state.hovered == hoverID)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -331,8 +330,8 @@ struct PRListView<Empty: View>: View {
             .background(accented ? AnyShapeStyle(Color.accentColor)
                         : selected ? AnyShapeStyle(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
                         // No hover fill in a window that is not active: it would look like the grey selection.
-                        : AnyShapeStyle(Color.primary.opacity(hovered && active ? 0.08 : 0)),
-                        in: .rect(cornerRadius: 6))
+                        : AnyShapeStyle(Color.primary.opacity(hovered && active ? Fill.hover : 0)),
+                        in: .rect(cornerRadius: Radius.row))
             .contentShape(.rect)
             .onTapGesture {
                 state.selection = row.id
@@ -582,7 +581,7 @@ private struct IssueMark: View {
             .buttonStyle(.plain)
             .background {
                 // Outside the layout, so the mark stays aligned under the time.
-                RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(state.hoveredMark == hoverID ? 0.08 : 0)).padding(-2)
+                RoundedRectangle(cornerRadius: Radius.chip).fill(Color.primary.opacity(state.hoveredMark == hoverID ? Fill.hover : 0)).padding(-2)
             }
             .onHover { inside in
                 if inside { state.hoveredMark = hoverID } else if state.hoveredMark == hoverID { state.hoveredMark = nil }
@@ -603,7 +602,7 @@ private struct RowCommandButton: View {
         Button(action: command.action) {
             Image(systemName: symbol)
                 .frame(width: 20, height: 20)
-                .background(Color.primary.opacity(state.hoveredMark == hoverID ? 0.08 : 0), in: .rect(cornerRadius: 4))
+                .hoverFill(state.hoveredMark == hoverID, radius: Radius.chip)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -643,7 +642,7 @@ struct ReasonChips: View {
             .monospacedDigit()
             .foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 5)
-            .background(prominence == .increased ? Color.white.opacity(0.2) : Color.primary.opacity(0.08), in: .rect(cornerRadius: 4))
+            .background(prominence == .increased ? Color.white.opacity(0.2) : Color.primary.opacity(Fill.hover), in: .rect(cornerRadius: Radius.chip))
             .help(hidden.map(\.text).joined(separator: "\n"))
             .accessibilityLabel(hidden.map(\.text).joined(separator: ", "))
     }
@@ -664,7 +663,7 @@ private struct ProgressChip: View {
         .lineLimit(1)
         .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(RowMark.Tone.running.textColor))
         .padding(.horizontal, 5)
-        .background(selected ? Color.white.opacity(0.2) : RowMark.Tone.running.color.opacity(0.15), in: .rect(cornerRadius: 4))
+        .background(selected ? Color.white.opacity(0.2) : RowMark.Tone.running.color.opacity(0.15), in: .rect(cornerRadius: Radius.chip))
         .fixedSize()
     }
 }
@@ -680,7 +679,7 @@ struct ChipView: View {
             .lineLimit(1)
             .foregroundStyle(selected ? AnyShapeStyle(.white) : quiet ? AnyShapeStyle(.secondary) : AnyShapeStyle(chip.tone.textColor))
             .padding(.horizontal, quiet ? 0 : 5)
-            .background(quiet ? Color.clear : selected ? Color.white.opacity(0.2) : chip.tone.color.opacity(0.15), in: .rect(cornerRadius: 4))
+            .background(quiet ? Color.clear : selected ? Color.white.opacity(0.2) : chip.tone.color.opacity(0.15), in: .rect(cornerRadius: Radius.chip))
     }
 }
 
@@ -699,16 +698,6 @@ extension RowMark.Tone {
         }
     }
 
-    /// The role colour for small text, so it stays readable on its chip (at least 4.9:1, WCAG AA): the system colour 40 %
-    /// toward black in a light appearance, 20 % toward white in a dark one. It starts from the system colour of the
-    /// appearance, so Increase Contrast works.
-    var textColor: Color {
-        let base = nsColor
-        return Color(nsColor: NSColor(name: nil) { appearance in
-            var resolved = base
-            appearance.performAsCurrentDrawingAppearance { resolved = base.usingColorSpace(.sRGB) ?? base }
-            let light = appearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua
-            return resolved.blended(withFraction: light ? 0.40 : 0.20, of: light ? .black : .white) ?? resolved
-        })
-    }
+    /// The role colour for small text on its chip (`Color.readable`).
+    var textColor: Color { Color.readable(nsColor) }
 }

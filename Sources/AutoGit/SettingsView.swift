@@ -240,7 +240,7 @@ struct SettingsView: View {
             // The page title and one line on what the page is for, as the page header (Rounds).
             Section {} header: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(page.title).font(.system(size: 20, weight: .semibold)).tracking(-0.4).foregroundStyle(.primary)
+                    Text(page.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(.primary)
                     Text(summary).font(.callout).foregroundStyle(.secondary)
                 }
             }

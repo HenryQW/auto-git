@@ -17,8 +17,8 @@ struct PRDetailsView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5) }
+            .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: Radius.box))
+            .overlay { RoundedRectangle(cornerRadius: Radius.box).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Details of \(row.title)")
             // Each opening asks again; the model skips the fetch while the details of this commit are fresh.
@@ -141,7 +141,7 @@ private struct DetailLink<Label: View>: View {
         Button { NSWorkspace.shared.open(url) } label: { label().contentShape(.rect) }
             .buttonStyle(.plain)
             .background {
-                RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(state.hoveredMark == hoverID ? 0.08 : 0)).padding(-2)
+                RoundedRectangle(cornerRadius: Radius.chip).fill(Color.primary.opacity(state.hoveredMark == hoverID ? Fill.hover : 0)).padding(-2)
             }
             .onHover { inside in
                 if inside { state.hoveredMark = hoverID } else if state.hoveredMark == hoverID { state.hoveredMark = nil }

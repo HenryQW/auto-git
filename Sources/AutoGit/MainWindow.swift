@@ -159,7 +159,7 @@ struct MainView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(Color.primary.opacity(window.hovered == id ? 0.08 : 0), in: .rect(cornerRadius: 6))
+            .hoverFill(window.hovered == id)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -194,8 +194,8 @@ struct Signature: View {
     /// henry.wang's Decisive Cobalt, oklch(0.488 0.217 264.4); in dark mode its Evidence Blue, oklch(0.77 0.116 264.4).
     private static let cobalt = NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 0x8F / 255, green: 0xB3 / 255, blue: 1, alpha: 1)
-            : NSColor(srgbRed: 0x1D / 255, green: 0x4E / 255, blue: 0xD8 / 255, alpha: 1)
+            ? NSColor(srgbRed: 0x8F / 255, green: 0xB3 / 255, blue: 1, alpha: 1) // style-ok: the author link colour
+            : NSColor(srgbRed: 0x1D / 255, green: 0x4E / 255, blue: 0xD8 / 255, alpha: 1) // style-ok: the author link colour
     }
 
     var body: some View {
@@ -206,7 +206,7 @@ struct Signature: View {
             Spacer(minLength: 0)
         }
         .padding(8)
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: Radius.box).strokeBorder(.separator, lineWidth: 0.5))
         .padding(8)
     }
 }

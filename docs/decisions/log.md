@@ -345,3 +345,11 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
   - Cost: GitHub's search has no "approved by" filter, only "reviewed by". A teammate's PR with a comment or a change request of Henry, or with an approval that a new push dismissed, is no longer approved by Auto Git; Henry approves it by hand. An approval over his own change request was not wanted in any case.
   - Rows of older passes keep the text "Already approved", now grey; skips leave the record after 30 days.
 - 3a to 3f: the Update channel picker is as wide as its labels; Rerun Failed Jobs has two arrows, so it does not look like Refresh; a part week is 60 % of the accent in the dark appearance; the Merged name column fits the longest name; the count of a section is the secondary colour (Henry's pick; the audit recommended the tertiary one).
+
+## D46: The house style names and a style check
+
+- Question (2026-12-09): Henry asked to apply the style page of the `macos-app` skill (`design.md`: what a Mac app takes from Linear's design system) to Auto Git.
+- Choice: `Sources/AutoGit/Style.swift` has the scales and the looks (`Space`, `Radius`, `Fill`, `lifted()`, `hoverFill`, `sectionLabel()`, `Color.readable`), and the views use these names in place of literal numbers. `make test` runs `Scripts/check-style.sh`, which refuses a shadow, a custom font or colour, a heavy weight, tracking and a corner radius that is not 4, 6, 8 or 12. `DESIGN.md` has the rules (Surfaces; Type, symbols and numbers).
+- The look does not change, with one exception: the title of a Settings page loses its tracking of -0.4, because the system font tracks each size itself.
+- Waived, each with `// style-ok:` on its line: the two colours of the author link (a system link colour fails 4.5:1 on a selected row), the radius of 2 on the 10 pt bar of the Merged chart (4 makes it a pill), and the tracked section label.
+- Left out: `StatusChip` of the starter, because `ChipView` also draws a chip on a selected row. Gaps that are not on the spacing scale (2, 3, 5, 6 and 10 pt in about 25 lines) stay: the check does not read spacing, and a change of row and chip sizes needs mockups and Henry's pick. New code uses `Space`.

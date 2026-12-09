@@ -277,3 +277,8 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - The Sparkle key lives in 1Password ("Auto Git Sparkle EdDSA key", its password field; the scripts read the field by its ID `password`, because op does not keep the label of a field with the password purpose), as the signing identity does (D36). `Scripts/release-secrets.sh`, which the user runs, makes or reads the key, writes `SUPublicEDKey`, and sets the three CI secrets from 1Password on stdin; the agent never holds them.
 - Known gap, as in Rounds: Sparkle's gentle reminders are not set up for a menu bar app, so a scheduled check shows Sparkle's window at once.
 - Left out: a website and the one-line install script (Rounds has them); the download is the GitHub release.
+
+## D38: "no auto-merge into X" in place of "base X not in merge bases"
+
+- Question (2026-12-09): Henry found "base main not in merge bases" too long and not clear.
+- Choice: "no auto-merge into main". It says what Auto Git does not do and names the branch; the fix is the Auto Merge setting Base branches. "Merge bases" read as the git term (the common ancestor of two commits). Older rows in the record keep the old text, which stays grey like any other text (LST-4).

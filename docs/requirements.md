@@ -84,7 +84,7 @@ Rules:
   | Orange | The user | "changes requested", "behind base", "N unresolved review thread(s)", "label X missing", "unknown merge method X" |
   | Blue | GitHub runs | "CI running", "merge state not known yet" |
   | Green | Done | "already approved" |
-  | Grey | Nothing to do, or others | "needs approval", "draft", "base X not in merge bases", "base X excluded", "no checks", "blocked by branch protection", any other text |
+  | Grey | Nothing to do, or others | "needs approval", "draft", "no auto-merge into X", "base X excluded", "no checks", "blocked by branch protection", any other text |
 
 ## DRY: Dry Run
 

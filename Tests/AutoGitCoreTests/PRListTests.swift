@@ -159,7 +159,7 @@ private func pass(_ id: Int64, minute: Double, running: Bool = false, error: Str
         ("unknown merge method FAST", .needsUser),
         ("CI running", .running), ("Merge state not known yet", .running),
         ("already approved", .ready),
-        ("needs approval", .muted), ("draft", .muted), ("base main not in merge bases", .muted), ("base dev excluded", .muted),
+        ("needs approval", .muted), ("draft", .muted), ("no auto-merge into main", .muted), ("base dev excluded", .muted),
         ("no checks", .muted), ("blocked by branch protection", .muted), ("merge state HAS_HOOKS", .muted),
         ("CI not green yet", .muted), ("many unresolved review threads", .muted), ("", .muted),
     ]

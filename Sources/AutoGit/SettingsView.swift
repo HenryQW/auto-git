@@ -321,14 +321,14 @@ struct SettingsView: View {
                 described("Check for updates automatically", "Look for a new version once a day.")
             }
             Toggle(isOn: $updater.automaticInstall) {
-                described("Install updates automatically", "Download a new version and install it when Auto Git quits.")
+                described("Install updates automatically", "Installs a new version at quit.")
             }
             .disabled(!updater.automaticChecks)
             Picker(selection: $updater.channel) {
                 Text("Stable").tag(Updater.Channel.stable)
                 Text("Beta").tag(Updater.Channel.beta)
             } label: {
-                described("Update channel", "Beta: a build of each change on main. It can have bugs.")
+                described("Update channel", "Beta gets each change. It can have bugs.")
             }
             .pickerStyle(.segmented)
         } header: {

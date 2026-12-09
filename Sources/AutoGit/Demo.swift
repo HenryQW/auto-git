@@ -8,10 +8,12 @@ import AutoGitCore
 /// after launch; it stays open.
 /// `--demo-key` lets the demo window take focus, so a check sees the active window's look (the toolbar and title draw
 /// differently while it is key). It takes the focus from the user's app: use it only while the user is idle.
+/// `--demo-active-rows` draws a selected row as in an active window, with no focus change.
 /// `--demo-appearance light|dark` sets the appearance (`-AppleInterfaceStyle Light` does not override a dark system).
 enum Demo {
     static let isOn = CommandLine.arguments.contains("--demo")
     static let takesFocus = CommandLine.arguments.contains("--demo-key")
+    static let activeRows = isOn && CommandLine.arguments.contains("--demo-active-rows")
     static let store = FileManager.default.temporaryDirectory.appending(path: "auto-git-demo.sqlite")
     static let user = GitHubUser(login: "alice", avatarURL: nil)
 

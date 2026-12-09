@@ -128,7 +128,7 @@ struct MergedPage: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .fixedSize()
+                    // No .fixedSize(): the toolbar then moves the picker 12 pt after the first resize (D44).
                     .help("Show the merges of the last 30 days, 90 days or 1 year")
                 }
                 ToolbarItem(placement: .primaryAction) {

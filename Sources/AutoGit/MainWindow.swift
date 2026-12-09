@@ -108,7 +108,7 @@ struct MainView: View {
             .noToolbarBackground()
         }
         // Tall enough for the sidebar's head, every page and its foot, with no scrolling.
-        .frame(minWidth: 600, minHeight: 428)
+        .frame(minWidth: 600, minHeight: 456)
         .onAppear {
             // A regular app while the window is open: a Dock icon, Command-Tab and the app menus (as Rounds does).
             NSApp.setActivationPolicy(.regular)

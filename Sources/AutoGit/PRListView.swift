@@ -72,6 +72,7 @@ struct PRListView<Empty: View>: View {
     /// The details of an open row, below the row (PRS-9); nil: rows do not open (Dry Run, Activity).
     private let details: ((PRRow) -> AnyView)?
     @FocusState private var listFocused: Bool
+    @Environment(\.controlActiveState) private var windowState
     @FocusState private var searchFocused: Bool
 
     init(title: String, subtitle: String, sections: [PRSection], state: PRListState,
@@ -232,7 +233,7 @@ struct PRListView<Empty: View>: View {
         return Button {
             state.toggled.formSymmetricDifference([s.id])
         } label: {
-            HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(folded ? 0 : 90)).frame(width: 16)
                 if withNote {
                     // At narrow widths the note moves under the title, so neither is cut.
@@ -319,13 +320,18 @@ struct PRListView<Empty: View>: View {
     /// A row: a click selects it, a double-click opens it. Selection is the accent fill; hover is the grey fill.
     private func row(_ row: PRRow) -> some View {
         let selected = state.selection == row.id, hovered = state.hovered == row.id
+        let active = windowState != .inactive || Demo.activeRows
+        let accented = selected && active
         return PRRowView(row: row, state: state, commands: commands(row).filter { $0.symbol != nil })
             .padding(.leading, 24)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .environment(\.backgroundProminence, selected ? .increased : .standard)
-            .background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.primary.opacity(hovered ? 0.08 : 0)),
+            .foregroundStyle(accented ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .environment(\.backgroundProminence, accented ? .increased : .standard)
+            .background(accented ? AnyShapeStyle(Color.accentColor)
+                        : selected ? AnyShapeStyle(Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
+                        // No hover fill in a window that is not active: it would look like the grey selection.
+                        : AnyShapeStyle(Color.primary.opacity(hovered && active ? 0.08 : 0)),
                         in: .rect(cornerRadius: 6))
             .contentShape(.rect)
             .onTapGesture {
@@ -545,8 +551,7 @@ struct PRRowView: View {
                         Text("\(n)")
                     }
                     // Green when the review decision is APPROVED (LST-2); white in a selected row.
-                    .foregroundStyle(row.approved && prominence != .increased ? AnyShapeStyle(RowMark.Tone.ready.textColor)
-                                                                              : AnyShapeStyle(.secondary))
+                    .foregroundStyle(row.approved && prominence != .increased ? AnyShapeStyle(RowMark.Tone.ready.textColor) : quiet)
                     .help(row.approved ? "Approvals, approved" : "Approvals")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(n) approvals" + (row.approved ? ", approved" : ""))
@@ -554,7 +559,7 @@ struct PRRowView: View {
                 ForEach(row.issues, id: \.key) { IssueMark(issue: $0, hoverID: row.id + " " + $0.key, state: state) }
             }
             .font(.caption2.monospaced())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(quiet)
         }
     }
 
@@ -617,6 +622,7 @@ private struct RowCommandButton: View {
 /// the ones to act on first, so a fold hides only the later ones.
 struct ReasonChips: View {
     let chips: [Chip]
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -635,9 +641,9 @@ struct ReasonChips: View {
         Text("+\(hidden.count)")
             .font(.caption.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 5)
-            .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 4))
+            .background(prominence == .increased ? Color.white.opacity(0.2) : Color.primary.opacity(0.08), in: .rect(cornerRadius: 4))
             .help(hidden.map(\.text).joined(separator: "\n"))
             .accessibilityLabel(hidden.map(\.text).joined(separator: ", "))
     }

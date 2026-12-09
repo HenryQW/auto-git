@@ -120,7 +120,7 @@ struct PRDetailsView: View {
     private static func symbol(_ r: PRDetails.Review) -> String {
         switch r.state {
         case "APPROVED": "checkmark"
-        case "CHANGES_REQUESTED": "pencil"
+        case "CHANGES_REQUESTED": RowMark.status(Chip.reason("changes requested"), ci: .none).symbol
         case "PENDING": "circle"
         case "COMMENTED": "text.bubble"
         default: "minus.circle"

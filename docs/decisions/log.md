@@ -319,3 +319,18 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Choice: A (Henry picked it). A purple tile, the colour of "merged" in the app, with a white merge graph whose merged node is a green check: approve and merge in one mark. The tile shape, the grid and the renderer are the release template's, as Rounds uses them, and the colour keeps it apart from Rounds' blue in the Dock.
 - Rejected: B (the green seal of the menu bar; says "approved" more than "merge"), C (the Rounds blue with a loop; the two apps would look alike).
 - Known gap: an `.icns`, not a layered Icon Composer icon, so the dark, clear and tinted appearances are the system's own treatment of a flat icon.
+
+## D44: UI audit of every page
+
+- Question (2026-12-09): Henry asked for a check of the app window by window. A script captured every page and state (light, dark, the minimum size, a tall window, details, hover, search) with no focus change; two auditors and the main session read the 47 screenshots against DESIGN.md and the requirements, and the main session checked each finding in its screenshot.
+- Choice (fixed, each with a before and an after screenshot):
+  - The sidebar scrolled at the minimum window size since Check for Updates joined its foot (D37). The minimum height is 456 pt under the toolbar (WIN-1).
+  - Two Updates explanations wrapped at the first window size (SET-4). They are shorter (UPD-1).
+  - A selected row kept the accent fill in a window that is not active, beside the grey selection of the sidebar. It now has the system's grey selection there (LST-3). `--demo-active-rows` shows the active look in a demo window, which never takes focus.
+  - On the accent fill, the approvals and the Linear keys were the secondary colour (pale blue) and "+N" was grey on grey. Both are white, as LST-2 and LST-4 say.
+  - The fold chevron of a pass header sat between the two lines when the counts moved under the title. It stays on the title line.
+  - The Merged range picker moved 12 pt toward Refresh between the first layout and the layout after a window resize (D28 noted it with no cause). The cause was `.fixedSize()` on the toolbar picker; without it the two layouts are the same pixel for pixel.
+  - The reviewer line "changes requested" in the details drew a pencil, a thin slash at that size. It uses the mark of the row (PRS-2).
+  - A review of these fixes (Opus 5.5) found that the grey selection of a window that is not active looked like the hover fill, which DESIGN.md P4 forbids. A row there has no hover fill.
+- Not changed: a text field that drops under its label at the minimum width (the form adapts; SET-4 covers the first size only); the search field width that differs between pages (the system toolbar sizes it).
+- Design changes that the audit proposes wait for Henry's pick (mockups in `.context/mockups/audit.html`).

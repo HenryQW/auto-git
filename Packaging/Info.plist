@@ -26,6 +26,8 @@
 	<true/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/HenryQW/auto-git/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>x9Fhf5V+cwrfzdTkP8FNbxDAz20hGzuJhv1rHaWpgxo=</string>
 	<key>SURequireSignedFeed</key>
 	<true/>
 	<key>SUVerifyUpdateBeforeExtraction</key>

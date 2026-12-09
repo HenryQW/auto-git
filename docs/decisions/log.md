@@ -298,3 +298,10 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - A path does not tell a renamed field from a new one; any change in a contract folder goes to the user, which is the safe side.
 - Data: `files(first: 100)` and `changedFiles` in one `nodes(ids:)` call, only for candidates that pass every other rule, so a pass with no such PR makes no call. Fails closed: more files than listed, or no answer for a PR, is a skip.
 - Matching is in any case: repos spell folders in different cases, and a false skip costs one manual review, while a missed match costs a risky approval.
+
+## D41: The row mark shows the PR status
+
+- Question (2026-12-09): in the menu, "Merge conflicts" was a grey badge beside a green CI dot, so a PR that needs the user read as fine. Mockups in `.context/mockups/status-colour.html`.
+- Choice: A (Henry picked it). The mark of an open PR takes the tone and a shape of its first reason (PRS-2), in the menu and in My PRs, so the two agree. A ready PR and a draft keep the CI mark. The badge and the chips do not change.
+- Why not the reason text in colour (B): macOS draws menu badges with no colour, and a coloured text run in a SwiftUI menu was not proven; a coloured non-template image is what the menu already draws. B would also show two colours on one row (a green CI dot, a red reason).
+- CI stays visible: a failing or running CI is a reason chip.

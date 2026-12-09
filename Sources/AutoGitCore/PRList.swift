@@ -25,6 +25,19 @@ public struct RowMark: Equatable, Sendable {
     public static let skipped = RowMark(symbol: "forward", tone: .muted, name: "Skipped")
     public static let error = RowMark(symbol: "exclamationmark.triangle.fill", tone: .failed, name: "Error")
 
+    /// The mark of an open PR (D41): the tone and a shape of its first reason, so the row says at a glance what holds
+    /// it, in the menu and in My PRs. With no reason (ready to merge) or as a draft, the CI mark.
+    public static func status(_ first: Chip?, ci state: CIState) -> RowMark {
+        guard let first else { return ci(state) }
+        switch first.tone {
+        case .failed where first.text == "CI failing": return ciFailing
+        case .failed: return RowMark(symbol: "exclamationmark.triangle.fill", tone: .failed, name: first.text)
+        case .needsUser: return RowMark(symbol: "exclamationmark.circle.fill", tone: .needsUser, name: first.text)
+        case .running: return RowMark(symbol: "circle.dotted", tone: .running, name: first.text)
+        default: return RowMark(symbol: "circle", tone: .muted, name: first.text)
+        }
+    }
+
     public static func ci(_ state: CIState) -> RowMark {
         switch state {
         case .passing: ciPassing
@@ -208,8 +221,9 @@ public enum PRList {
         var needsYou: [PRRow] = [], ready: [PRRow] = [], waiting: [PRRow] = [], drafts: [PRRow] = []
         for pr in prs {
             let blocks = MergeRules.blocks(pr, settings: c.merge)
-            let row = PRRow(id: pr.url.absoluteString, mark: .ci(pr.ci), title: pr.title, subtitle: "\(pr.repo) #\(pr.number) · into \(pr.base)",
-                            reasons: blocks == [.draft] ? [] : blocks.map { Chip.reason($0.text) }, dimmed: pr.isDraft, time: .age(pr.updatedAt), approvals: pr.isDraft ? nil : pr.approvals,
+            let reasons = blocks == [.draft] ? [] : blocks.map { Chip.reason($0.text) }
+            let row = PRRow(id: pr.url.absoluteString, mark: .status(reasons.first, ci: pr.ci), title: pr.title,
+                            subtitle: "\(pr.repo) #\(pr.number) · into \(pr.base)", reasons: reasons, dimmed: pr.isDraft, time: .age(pr.updatedAt), approvals: pr.isDraft ? nil : pr.approvals,
                             approved: pr.reviewDecision == "APPROVED", issues: issues(pr.linearKeys, workspace: c.linearWorkspace),
                             url: pr.url)
             switch blocks.first {

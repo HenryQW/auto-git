@@ -33,7 +33,14 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     let needsYou = sections[0].rows, waiting = sections[2].rows
     #expect(needsYou[0].reasons == [Chip("Changes requested", tone: .needsUser)])
     #expect(needsYou[2].reasons == [Chip("Behind base", tone: .needsUser), Chip("Needs approval", tone: .muted)])
-    #expect(waiting.map(\.mark) == [.ciRunning, .ciPassing])
+    // The mark is the first reason's tone and shape (D41): a conflict is red, not the green CI dot.
+    #expect(needsYou.map(\.mark.tone) == [.needsUser, .failed, .needsUser])
+    #expect(needsYou[1].mark == .ciFailing)
+    #expect(waiting.map(\.mark.tone) == [.running, .muted] && waiting[1].mark.name == "Needs approval")
+    #expect(sections[1].rows[0].mark == .ciPassing)
+    var conflict = pr(8); conflict.mergeStateStatus = "DIRTY"
+    let red = PRList.myPRs([conflict], config: c)[0].rows[0].mark
+    #expect(red.tone == .failed && red.symbol == "exclamationmark.triangle.fill" && red.name == "Merge conflicts")
     #expect(waiting.map(\.reasons) == [[Chip("CI running", tone: .running)], [Chip("Needs approval", tone: .muted)]])
     // The approvals mark is green only when the review decision is APPROVED.
     #expect(waiting.map(\.approved) == [true, false])

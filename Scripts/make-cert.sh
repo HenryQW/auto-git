@@ -60,7 +60,8 @@ export P12_PASS
 if $saved; then
     echo "Importing '$NAME' from 1Password."
     op_read --out-file "$tmp/id.p12" "$(ref p12)" >/dev/null
-    P12_PASS=$(op_read "$(ref "p12 password")")
+    # By ID: op names the field with the password purpose "password", whatever its label.
+    P12_PASS=$(op_read "$(ref password)")
     "$OPENSSL" pkcs12 -in "$tmp/id.p12" -nokeys -passin env:P12_PASS -out "$tmp/cert.pem"
 else
     P12_PASS=$("$OPENSSL" rand -hex 16)

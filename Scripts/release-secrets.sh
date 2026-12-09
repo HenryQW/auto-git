@@ -5,7 +5,8 @@
 #   - Writes the public key into Packaging/Info.plist (SUPublicEDKey) when it is not there yet.
 #   - Sets the GitHub secrets SPARKLE_ED_PRIVATE_KEY, SIGNING_CERTIFICATE_P12 and SIGNING_CERTIFICATE_PASSWORD from
 #     1Password. Secrets go on stdin, never as an argument, and are never printed.
-# 1Password: as make-cert.sh, the account and vault come from ~/.config/app-signing.env.
+# 1Password: as make-cert.sh, the account and vault come from ~/.config/app-signing.env. Read the concealed field by
+# its ID, `password`: op names a field with the password purpose "password", whatever label the template gives it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,7 +37,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 if op item get "$KEY_ITEM" "${op_args[@]}" >/dev/null 2>&1; then
     echo "Using '$KEY_ITEM' from 1Password."
-    op_read --out-file "$tmp/key" "op://$OP_VAULT/$KEY_ITEM/private key" >/dev/null
+    op_read --out-file "$tmp/key" "op://$OP_VAULT/$KEY_ITEM/password" >/dev/null
     # The keychain needs the key only to print its public half.
     "$BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -p >/dev/null 2>&1 || "$BIN/generate_keys" --account "$SPARKLE_ACCOUNT" -f "$tmp/key"
 else
@@ -59,7 +60,11 @@ elif [ "$current" != "$public" ]; then
     exit 1
 fi
 
+# Read everything before the first secret changes: a failed read in a pipe would still set an empty secret.
+op_read --out-file "$tmp/id.p12" "op://$OP_VAULT/$CERT_ITEM/p12" >/dev/null
+op_read "op://$OP_VAULT/$CERT_ITEM/password" > "$tmp/p12pass"
+[ -s "$tmp/key" ] && [ -s "$tmp/id.p12" ] && [ -s "$tmp/p12pass" ] || { echo "error: an empty value from 1Password" >&2; exit 1; }
 gh secret set SPARKLE_ED_PRIVATE_KEY -R "$REPO" < "$tmp/key"
-op_read "op://$OP_VAULT/$CERT_ITEM/p12" | base64 | tr -d '\n' | gh secret set SIGNING_CERTIFICATE_P12 -R "$REPO"
-op_read "op://$OP_VAULT/$CERT_ITEM/p12 password" | gh secret set SIGNING_CERTIFICATE_PASSWORD -R "$REPO"
+base64 < "$tmp/id.p12" | tr -d '\n' | gh secret set SIGNING_CERTIFICATE_P12 -R "$REPO"
+gh secret set SIGNING_CERTIFICATE_PASSWORD -R "$REPO" < "$tmp/p12pass"
 echo "Set SPARKLE_ED_PRIVATE_KEY, SIGNING_CERTIFICATE_P12 and SIGNING_CERTIFICATE_PASSWORD on $REPO."

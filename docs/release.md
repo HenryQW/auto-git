@@ -29,7 +29,7 @@ flowchart LR
 | Secret | Source |
 |---|---|
 | `SIGNING_CERTIFICATE_P12`, `SIGNING_CERTIFICATE_PASSWORD` | 1Password item "Auto Git code signing certificate" (`make cert`, D36) |
-| `SPARKLE_ED_PRIVATE_KEY` | 1Password item "Auto Git Sparkle EdDSA key", field "private key"; its public half is `SUPublicEDKey` in `Packaging/Info.plist` |
+| `SPARKLE_ED_PRIVATE_KEY` | 1Password item "Auto Git Sparkle EdDSA key", its password field; its public half is `SUPublicEDKey` in `Packaging/Info.plist` |
 | `TAP_TOKEN` | A fine-grained token with contents write on `HenryQW/homebrew-tap`; without it the release publishes and the tap does not change |
 
 The user runs `Scripts/release-secrets.sh` to set the first three (it makes the Sparkle key on the first run). The 1Password account and vault come from `~/.config/app-signing.env`. Set `TAP_TOKEN` with `gh secret set TAP_TOKEN -R HenryQW/auto-git`. `tap-token.yml` checks it each Monday.

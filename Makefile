@@ -44,7 +44,7 @@ app: build
 	cp Packaging/Info.plist "$(APP)/Contents/Info.plist"
 	plutil -replace CFBundleShortVersionString -string "$(SHORT_VERSION)" "$(APP)/Contents/Info.plist"
 	plutil -replace CFBundleVersion -string "$(VERSION)" "$(APP)/Contents/Info.plist"
-	cp Packaging/henry.png "$(APP)/Contents/Resources/"
+	cp Packaging/henry.png Packaging/AppIcon.icns "$(APP)/Contents/Resources/"
 	cp $(BIN)/$(EXEC) "$(APP)/Contents/MacOS/$(EXEC)"
 	ditto $(BIN)/Sparkle.framework "$(APP)/Contents/Frameworks/Sparkle.framework"
 	@[ "$(IDENTITY)" != "-" ] || echo "warning: ad hoc signature: each build loses the macOS permissions. Ask the user to run 'make cert'." >&2

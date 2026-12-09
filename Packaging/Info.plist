@@ -6,6 +6,8 @@
 	<string>Auto Git</string>
 	<key>CFBundleExecutable</key>
 	<string>AutoGit</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.henryqw.auto-git</string>
 	<key>CFBundleName</key>

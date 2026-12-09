@@ -312,3 +312,10 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - Choice: A (Henry picked it). The account row and the two status lines become one two-line status item with a dot in the state colour; a click opens Activity, so the Activity item goes. Check for Updates… leaves the menu (the sidebar and the app menu have it). "Open My PRs" becomes "Open Auto Git", which opens the last page. 11 rows with one PR.
 - The account shows in the window toolbar; a gh problem replaces the state line in red, so the menu still says when passes cannot run.
 - Rejected: B (also drop Dry Run; it is a quick check worth one row), C (same items, only tidier; it keeps the length that Henry asked to cut).
+
+## D43: The app icon
+
+- Question (2026-12-09): Henry asked for an icon; the app had none (a blank grid in the Dock, the sidebar head and Finder). Mockups in `.context/mockups/icons.html`.
+- Choice: A (Henry picked it). A purple tile, the colour of "merged" in the app, with a white merge graph whose merged node is a green check: approve and merge in one mark. The tile shape, the grid and the renderer are the release template's, as Rounds uses them, and the colour keeps it apart from Rounds' blue in the Dock.
+- Rejected: B (the green seal of the menu bar; says "approved" more than "merge"), C (the Rounds blue with a loop; the two apps would look alike).
+- Known gap: an `.icns`, not a layered Icon Composer icon, so the dark, clear and tinted appearances are the system's own treatment of a flat icon.

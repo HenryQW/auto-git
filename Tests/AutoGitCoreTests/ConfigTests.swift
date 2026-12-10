@@ -129,3 +129,8 @@ private func tempFile(_ text: String) throws -> URL {
 @Test func mergeBaseDefaultsNeverIncludeProtectedBranches() {
     #expect(MergeSettings().bases.allSatisfy { !MergeSettings.protectedBases.contains($0) })
 }
+
+@Test func missingFileReadsAsDefaults() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID())/config.json")
+    #expect(try ConfigDocument.load(from: url).fields == ConfigFields())
+}

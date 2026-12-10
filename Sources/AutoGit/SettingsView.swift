@@ -110,6 +110,8 @@ final class SettingsModel {
         if !Demo.isOn {
             guard let doc else { return }
             let data = try doc.encoded(with: valid)
+            // The first save of a new install makes the folder.
+            try FileManager.default.createDirectory(at: Paths.config.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: Paths.config, options: .atomic)
             self.doc = try ConfigDocument(data: data)
             written = data

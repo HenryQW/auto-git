@@ -170,8 +170,13 @@ public struct ConfigDocument {
         return data
     }
 
+    /// A missing file reads as the defaults, so a new install works before its first save.
     public static func load(from url: URL) throws -> ConfigDocument {
-        try ConfigDocument(data: Data(contentsOf: url))
+        do {
+            return try ConfigDocument(data: Data(contentsOf: url))
+        } catch CocoaError.fileReadNoSuchFile {
+            return try ConfigDocument(data: Data("{}".utf8))
+        }
     }
 
     /// Writes to a temporary file and renames it over the old one, so a reader never sees half a file.

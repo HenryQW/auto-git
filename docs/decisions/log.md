@@ -361,3 +361,13 @@ Append only. One entry per decision: `D<n>`, date, the question, the options, th
 - `make install-verify` installs, opens the new build in place of the running one, and prints one line. It fails when the signer is not `Auto Git Self-Signed` or `schedulerOn` is not 1.
 - Check: the compare of the build before D46 with the build after it gave the same result as the old harness: 35 shots with 0 changed pixels, and the title box of the 16 Settings shots.
 - Rejected: the scripts in this repo (a second copy for each app), and a compare in `make test` (it needs a screen that is not locked).
+
+## D48: Fixes of the whole-repo audit
+
+- Question (2026-12-11): an audit of the whole repo found 11 problems; Henry asked to fix all of them.
+- A missing `config.json` reads as the defaults, and the first save makes it (SET-2). Before, a new install could not save a setting and each pass failed.
+- A `gh` call stops after 120 s (JOB-2). Before, one call that a stalled network held kept `passRunning` on, and no later pass ran until the app quit. A write that stops can still have reached GitHub; the next fetch shows the real state.
+- A scheduled pass shows no alert for a config that cannot be read, and a failing log alerts once until a write works (GEN-3). The notice and the red menu dot show a pass error without taking the focus.
+- Skips leave the log file (JOB-6): after 4 days they were 14,798 of 14,864 lines, about 150 MB a year with no rotation. The record keeps them for 30 days. Rejected: log rotation (more code for lines that nobody reads).
+- An approval names the commit that the rules checked, through the REST reviews call with `commit_id` (GH-6), because `gh pr review` cannot name one. The files query returns its head commit, and files of a newer commit fail closed. Limit: a repo that does not dismiss stale approvals still counts the approval after a new push; that is a branch protection setting of the repo, not of Auto Git.
+- The loop of a live pass is `Pass.perform` in `AutoGitCore`, with a test that no approval runs after a failed record.

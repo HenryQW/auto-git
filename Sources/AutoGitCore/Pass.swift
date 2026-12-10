@@ -19,6 +19,30 @@ public enum Pass {
             case .skip(let url, let who, let reason, _): "skip \(url) (\(who)): \(reason)"
             }
         }
+
+        /// The `gh` arguments of an action that writes to GitHub; nil for a skip.
+        public func arguments(reviewBody: String) -> [String]? {
+            switch self {
+            case .approve(let pr): Pass.approveArguments(pr, body: reviewBody)
+            case .merge(_, let args): args
+            case .close(let pr): Pass.closeArguments(pr)
+            case .skip: nil
+            }
+        }
+    }
+
+    /// Runs the actions of a live pass in order: the GitHub write of each one that writes, then `record` with the
+    /// write's error. A record that fails stops the pass, so no approve or merge runs without its record. Returns the
+    /// error that stopped the pass, or nil.
+    public static func perform(_ plan: [Action], reviewBody: String, write: ([String]) async -> String?,
+                               record: (Action, String?) async -> Bool,
+                               isolation: isolated (any Actor)? = #isolation) async -> String? {
+        for action in plan {
+            var error: String?
+            if let args = action.arguments(reviewBody: reviewBody) { error = await write(args) }
+            guard await record(action, error) else { return "cannot write the record" }
+        }
+        return nil
     }
 
     /// The approve function runs when it is on and has authors (an empty author list would search every PR).

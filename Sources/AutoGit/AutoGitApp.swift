@@ -204,29 +204,22 @@ final class AppModel {
             log(started, "error \(text)")
             return text
         }
-        // Each action goes to the record as soon as it is done, so a crash or quit mid-pass loses none.
-        for action in Pass.plan(snap, config: config) {
-            var err: String?
-            switch action {
-            case .approve(let pr): err = await GitHub.write(gh, Pass.approveArguments(pr, body: config.approve.reviewBody))
-            case .merge(_, let args): err = await GitHub.write(gh, args)
-            case .close, .skip: break
-            }
+        // Each action goes to the record as soon as it is done, so a crash or quit mid-pass loses none. A failed record
+        // write (alerted) stops the pass.
+        return await Pass.perform(Pass.plan(snap, config: config), reviewBody: config.approve.reviewBody,
+                                  write: { await GitHub.write(gh, $0) }) { action, err in
             let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
             change.done.add(action, error: err)
             log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
-            // No approve or merge runs without its record: a failed write (alerted) stops the pass.
-            guard store.write({ try $0.insert(r) }) != nil else { return "cannot write the record" }
+            guard store.write({ try $0.insert(r) }) != nil else { return false }
             refreshSummary()
             if case .merge(let pr, _) = action, err == nil {
-                guard store.write({ try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) }) != nil else {
-                    return "cannot write the record"
-                }
+                guard store.write({ try $0.markMerged(repo: pr.repo, number: pr.number, at: Date()) }) != nil else { return false }
                 // No second fetch after a merge (D19).
                 prs.prs.removeAll { $0.url == pr.url }
             }
+            return true
         }
-        return nil
     }
 
     /// A merge or close that the user asked for in My PRs (PRS-8). It runs as its own pass with trigger `manual`, so it

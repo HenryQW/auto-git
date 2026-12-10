@@ -60,3 +60,18 @@ private func config(approve: Bool = true, merge: Bool = false) -> ConfigFields {
 @Test func approveArgumentsUseBody() {
     #expect(Pass.approveArguments(candidate(5), body: "") == ["pr", "review", "5", "-R", "o/r", "--approve", "--body", ""])
 }
+
+@Test func performWritesEachActionThenStopsWhenItsRecordFails() async {
+    let skip = Pass.Action.skip(url: URL(string: "https://github.com/o/r/pull/3")!, who: "alice", reason: "draft", title: "")
+    let plan: [Pass.Action] = [skip, .approve(candidate(1)), .approve(candidate(2))]
+    var writes: [[String]] = []
+    var errors: [String?] = []
+    let stop = await Pass.perform(plan, reviewBody: "ok", write: { writes.append($0); return "HTTP 422" }) { _, error in
+        errors.append(error)
+        return errors.count < 2
+    }
+    #expect(stop == "cannot write the record")
+    // The skip writes nothing; the failed record of the first approval stops the second one.
+    #expect(writes == [Pass.approveArguments(candidate(1), body: "ok")])
+    #expect(errors == [nil, "HTTP 422"])
+}

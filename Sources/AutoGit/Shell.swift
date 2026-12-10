@@ -54,6 +54,30 @@ enum GitHub {
         return env
     }
 
+    /// The gh binary: Homebrew paths, then PATH; nil when gh is not installed.
+    static func ghPath() -> String? {
+        GitHubState.findGH(path: environment["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:))
+    }
+
+    /// A gh call that failed, with the state that the page shows (GH-2).
+    struct Problem: LocalizedError {
+        let state: GitHubState
+        var errorDescription: String? {
+            if case .failed(let text) = state { return text }
+            return state.menuWarning
+        }
+    }
+
+    /// Runs one gh read and returns its output. A failed call runs `gh auth status`, to tell "not signed in" from other
+    /// errors, and throws the `Problem`.
+    static func read(_ gh: String, _ args: [String]) async throws -> Data {
+        let env = environment
+        let r = try await Shell.run(gh, args, env: env)
+        let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
+        if let problem = GitHubState.problem(ghPath: gh, query: r, authStatus: auth) { throw Problem(state: problem) }
+        return Data(r.out.utf8)
+    }
+
     struct Fetch {
         var state: GitHubState?
         var snapshot: GitHubData.Snapshot?
@@ -66,28 +90,19 @@ enum GitHub {
     static func fetch(config c: ConfigFields, withApprove: Bool, bodies: GitHubData.Bodies = [:]) async -> Fetch {
         // Demo mode runs no gh.
         if Demo.isOn { return Fetch(state: .signedIn(Demo.user), snapshot: Demo.snapshot(now: Date())) }
-        let env = environment
         var f = Fetch()
-        f.gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:))
+        f.gh = ghPath()
         guard let gh = f.gh else { f.state = .notInstalled; return f }
-        // nil when the call fails; the problem goes to `f.state`.
-        func graphql(_ query: String, _ fields: [String]) async throws -> Data? {
-            let r = try await Shell.run(gh, ["api", "graphql", "-f", "query=\(query)"] + fields.flatMap { ["-f", $0] }, env: env)
-            let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
-            if let problem = GitHubState.problem(ghPath: gh, query: r, authStatus: auth) {
-                f.state = problem
-                return nil
-            }
-            return Data(r.out.utf8)
+        func graphql(_ query: String, _ fields: [String]) async throws -> Data {
+            try await read(gh, ["api", "graphql", "-f", "query=\(query)"] + fields.flatMap { ["-f", $0] })
         }
         do {
             let search = withApprove ? ["q=\(GitHubData.approveSearch(c.approve))"] : []
-            guard let json = try await graphql(GitHubData.query(withApprove: withApprove, withBodies: bodies.isEmpty,
-                                                                approveBodies: !c.approve.skipKeywords.isEmpty), search)
-            else { return f }
+            let json = try await graphql(GitHubData.query(withApprove: withApprove, withBodies: bodies.isEmpty,
+                                                          approveBodies: !c.approve.skipKeywords.isEmpty), search)
             var snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys, bodies: bodies)
             if !snap.missingBodies.isEmpty {
-                guard let more = try await graphql(GitHubData.bodyQuery, snap.missingBodies.map { "ids[]=\($0)" }) else { return f }
+                let more = try await graphql(GitHubData.bodyQuery, snap.missingBodies.map { "ids[]=\($0)" })
                 let all = try bodies.merging(GitHubData.parseBodies(more)) { $1 }
                 snap = try GitHubData.parse(json, teamKeys: c.linearTeamKeys, bodies: all)
             }
@@ -98,7 +113,7 @@ enum GitHub {
                 let ids = snap.approveCandidates
                     .filter { !$0.id.isEmpty && ApproveRules.decide($0, settings: others) == nil }.map(\.id)
                 for chunk in stride(from: 0, to: ids.count, by: 100).map({ Array(ids[$0..<min($0 + 100, ids.count)]) }) {
-                    guard let json = try await graphql(GitHubData.filesQuery, chunk.map { "ids[]=\($0)" }) else { return f }
+                    let json = try await graphql(GitHubData.filesQuery, chunk.map { "ids[]=\($0)" })
                     let files = try GitHubData.parseFiles(json)
                     for i in snap.approveCandidates.indices {
                         if let hit = files[snap.approveCandidates[i].id] {
@@ -110,6 +125,8 @@ enum GitHub {
             }
             f.snapshot = snap
             f.state = .signedIn(snap.user)
+        } catch let p as Problem {
+            f.state = p.state
         } catch {
             f.error = error.localizedDescription
         }
@@ -124,30 +141,18 @@ enum GitHub {
         var error: String?
     }
 
-    /// A gh call that failed, with the state that the page shows (GH-2).
-    private struct Problem: Error {
-        let state: GitHubState
-    }
-
     /// The user's merges in each window (MGD-3): one search call a page of 100, in halves for a window with more than
     /// 1000 hits. `gh auth status` runs only when a call fails.
     static func fetchMerged(_ windows: [DateInterval]) async -> MergedFetch {
         // Demo mode runs no gh: its record holds the merges.
         if Demo.isOn { return MergedFetch(prs: []) }
-        let env = environment
-        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
-            return MergedFetch(state: .notInstalled)
-        }
+        guard let gh = ghPath() else { return MergedFetch(state: .notInstalled) }
         do {
             var all: [MergedPR] = []
             for window in windows {
                 all += try await MergedSearch.fetch(window) { search, after in
-                    let args = ["api", "graphql", "-f", "query=\(MergedSearch.query)", "-f", "q=\(search)"]
-                        + (after.map { ["-f", "after=\($0)"] } ?? [])
-                    let r = try await Shell.run(gh, args, env: env)
-                    let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
-                    if let problem = GitHubState.problem(ghPath: gh, query: r, authStatus: auth) { throw Problem(state: problem) }
-                    return Data(r.out.utf8)
+                    try await read(gh, ["api", "graphql", "-f", "query=\(MergedSearch.query)", "-f", "q=\(search)"]
+                        + (after.map { ["-f", "after=\($0)"] } ?? []))
                 }
             }
             return MergedFetch(prs: all)
@@ -163,18 +168,9 @@ enum GitHub {
     static func details(_ pr: PullRequest) async -> Result<PRDetails, DetailsError> {
         // Demo mode runs no gh.
         if Demo.isOn { return .success(Demo.details(pr)) }
-        let env = environment
-        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
-            return .failure(DetailsError(text: "gh is not installed."))
-        }
+        guard let gh = ghPath() else { return .failure(DetailsError(text: "gh is not installed.")) }
         do {
-            let r = try await Shell.run(gh, PRDetails.arguments(repo: pr.repo, number: pr.number), env: env)
-            let auth = r.status == 0 ? nil : try await Shell.run(gh, ["auth", "status"], env: env)
-            switch GitHubState.problem(ghPath: gh, query: r, authStatus: auth) {
-            case nil: return .success(try PRDetails.parse(Data(r.out.utf8)))
-            case .failed(let text)?: return .failure(DetailsError(text: text))
-            case let state?: return .failure(DetailsError(text: state.menuWarning ?? "GitHub CLI error"))
-            }
+            return .success(try PRDetails.parse(try await read(gh, PRDetails.arguments(repo: pr.repo, number: pr.number))))
         } catch {
             return .failure(DetailsError(text: error.localizedDescription))
         }
@@ -188,14 +184,9 @@ enum GitHub {
     /// error text, or nil.
     static func rerunFailedJobs(_ pr: PullRequest) async -> String? {
         if Demo.isOn { return "Demo mode writes nothing to GitHub." }
-        let env = environment
-        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
-            return "gh is not installed."
-        }
+        guard let gh = ghPath() else { return "gh is not installed." }
         do {
-            let r = try await Shell.run(gh, Rerun.listArguments(pr), env: env)
-            guard r.status == 0 else { return "status \(r.status): \(String(r.message.prefix(300)))" }
-            let runs = try Rerun.failedRuns(Data(r.out.utf8))
+            let runs = try Rerun.failedRuns(try await read(gh, Rerun.listArguments(pr)))
             guard !runs.isEmpty else {
                 return "\(pr.repo) #\(pr.number) has no failed GitHub Actions run on its last commit. The failed check comes from another service; rerun it there."
             }
@@ -213,9 +204,7 @@ enum GitHub {
     /// or nil.
     static func updateBranch(_ pr: PullRequest) async -> String? {
         if Demo.isOn { return "Demo mode writes nothing to GitHub." }
-        guard let gh = GitHubState.findGH(path: environment["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
-            return "gh is not installed."
-        }
+        guard let gh = ghPath() else { return "gh is not installed." }
         return await write(gh, MergeRules.updateBranchArguments(pr))
     }
 

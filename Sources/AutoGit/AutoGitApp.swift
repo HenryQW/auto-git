@@ -200,7 +200,7 @@ final class AppModel {
         prs.apply(f, config: config, notify: false)
         change.after = f.snapshot?.prs ?? change.before
         guard let snap = f.snapshot, let gh = f.gh else {
-            let text = f.error ?? f.state.flatMap(Self.problemText) ?? "unknown error"
+            let text = f.error ?? f.state?.menuWarning ?? "unknown error"
             log(started, "error \(text)")
             return text
         }
@@ -238,8 +238,7 @@ final class AppModel {
         case .close(let p): (pr, args, failure, progress) = (p, Pass.closeArguments(p), "Could Not Close the PR", "Closing…")
         case .approve, .skip: return
         }
-        let env = GitHub.environment
-        guard let gh = GitHubState.findGH(path: env["PATH"] ?? "", isExecutable: FileManager.default.isExecutableFile(atPath:)) else {
+        guard let gh = GitHub.ghPath() else {
             showAlert(failure, "gh is not installed.")
             return
         }
@@ -266,8 +265,6 @@ final class AppModel {
             Notifier.post(Notice.summary(before: [], after: [], done: done))
         }
     }
-
-    static func problemText(_ s: GitHubState) -> String? { s.menuWarning }
 
     /// The menu summary: the counts of the last live pass in the record.
     private func refreshSummary() {

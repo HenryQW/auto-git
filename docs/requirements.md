@@ -17,7 +17,7 @@ Rules:
 
 - **GEN-1** (user) The app runs on macOS 14.0 or later and builds with Command Line Tools only (ADR 0001).
 - **GEN-2** (user) A menu bar app (`MenuBarExtra`, `LSUIElement`); installed to `~/Applications`. While the Auto Git window is open, it is a regular app: a Dock icon, Command-Tab and the app menus (D15).
-- **GEN-3** (user) Every failed `gh` command or file write shows a plain alert or a visible error text; no error is swallowed.
+- **GEN-3** (user) Every failed `gh` command or file write shows a plain alert or a visible error text; no error is swallowed. A scheduled pass shows no alert for a config that cannot be read: its notice and the red menu dot show it, so it does not take the focus each interval. A log write that fails shows one alert until a write works again.
 - **GEN-4** (user) The app icon is a purple tile (the colour of "merged") with a white merge graph whose merged node is a green check (D43). `Scripts/make-icon.swift` draws it on Apple's 1024 px grid, with thicker strokes at 16 and 32 px, into `Packaging/AppIcon.icns`; `make app` copies it into the bundle (`CFBundleIconFile`). Run the script again after a change to the mark and commit the `.icns`.
 
 ## JOB: Passes

@@ -84,6 +84,8 @@ final class AppModel {
     @ObservationIgnored private let store = SharedStore()
     /// The error of the last live pass, so the same failure posts one notice (NTF-1).
     @ObservationIgnored private var lastPassError: String?
+    /// True after a log write failed, so its alert shows once and not once a line, until a write works again.
+    @ObservationIgnored private var logFailed = false
     let dryRun: DryRunModel
     let prs: PRsModel
     let activity: ActivityModel
@@ -174,7 +176,7 @@ final class AppModel {
         // A pass that cannot write its record does not run; the alert names the cause.
         guard let passID = store.write({ try $0.beginPass(source: .app, trigger: trigger, dryRun: false, at: started) }) else { return }
         var change = (before: prs.prs, after: prs.prs, done: Notice.Done())
-        let error = await actions(passID: passID, started: started, change: &change)
+        let error = await actions(trigger, passID: passID, started: started, change: &change)
         store.write { try $0.finishPass(passID, at: Date(), error: error) }
         // One notice for the fetch and the actions of the pass (NTF-1).
         // The same error as the pass before (offline, after a wake) is not news again.
@@ -188,11 +190,12 @@ final class AppModel {
 
     /// The work of one pass. Returns the error that stopped it before any action. `change` gets the PRs before and after
     /// the fetch and the actions done, for the notice.
-    private func actions(passID: Int64, started: Date, change: inout (before: [PullRequest], after: [PullRequest], done: Notice.Done))
-        async -> String? {
+    private func actions(_ trigger: PassTrigger, passID: Int64, started: Date,
+                         change: inout (before: [PullRequest], after: [PullRequest], done: Notice.Done)) async -> String? {
         let (config, configError) = loadConfig()
         if let configError {
-            showAlert("Pass Not Run", configError)
+            // A scheduled pass does not take the focus: its notice and the red menu dot show the error (GEN-3).
+            if trigger == .runNow { showAlert("Pass Not Run", configError) }
             return configError
         }
         let f = await GitHub.fetch(config: config, withApprove: Pass.approveRuns(config.approve, includeOff: false), bodies: prs.bodies)
@@ -280,8 +283,10 @@ final class AppModel {
             defer { try? h.close() }
             try h.seekToEnd()
             try h.write(contentsOf: Data(text.utf8))
+            logFailed = false
         } catch {
-            showAlert("Cannot Write the Log", "\(Paths.log.path): \(error.localizedDescription)")
+            if !logFailed { showAlert("Cannot Write the Log", "\(Paths.log.path): \(error.localizedDescription)") }
+            logFailed = true
         }
     }
 }

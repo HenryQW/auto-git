@@ -23,7 +23,7 @@ Rules:
 ## JOB: Passes
 
 - **JOB-1** (user) The app runs the passes itself (no launchd job, no script). Start turns the scheduler on and runs a pass at once; Stop turns it off; the state is kept across launches.
-- **JOB-2** (user) A pass runs every `interval_minutes` (default 10). Two passes never overlap. After wake, an overdue pass runs at once.
+- **JOB-2** (user) A pass runs every `interval_minutes` (default 10). Two passes never overlap. After wake, an overdue pass runs at once. A `gh` call that runs longer than 120 s is stopped, and its pass or page shows the error, so a stalled network never holds the next passes.
 - **JOB-3** (user) Run Now runs one live pass while started. Dry Run runs one pass with no writes to GitHub and shows it on the Dry Run page (DRY-1); `AutoGit --dry-run` prints its lines and writes nothing to the record (the app is its only writer, D12).
 - **JOB-4** (user) The menu shows "Running · next pass in N min" or "Stopped" (MNU-1), and the start time and counts (approved, merged, skipped, errors) of the last live pass in the record that has an action or an error (JOB-6, D11, D12); a pass that failed before any action counts as 1 error. Dry runs do not change it. The next pass is due one interval after the start of the last live pass in the record. When the record cannot be read, the menu shows the error.
 - **JOB-5** (user) Open at login is a Settings switch (`SMAppService.mainApp`).

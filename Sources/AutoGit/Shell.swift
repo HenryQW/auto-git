@@ -3,7 +3,17 @@ import AutoGitCore
 import Foundation
 
 enum Shell {
-    /// Runs a program off the main thread and collects its output.
+    /// A call that takes longer is stopped: a network that drops packets can hold gh for a long time, and a pass that
+    /// never ends stops every later pass (JOB-2).
+    static let timeout: Duration = .seconds(120)
+
+    struct Timeout: LocalizedError {
+        let program: String
+        var errorDescription: String? { "\(program) did not answer in \(Shell.timeout.components.seconds) s and was stopped." }
+    }
+
+    /// Runs a program off the main thread and collects its output. A program that runs longer than `timeout` is stopped,
+    /// and the call throws `Timeout`.
     /// No `waitUntilExit`: on a pool thread with no run loop it can miss the exit and never return (seen 2026-12-07).
     static func run(_ path: String, _ args: [String], env: [String: String]? = nil) async throws -> CommandResult {
         let p = Process()
@@ -17,6 +27,11 @@ enum Shell {
         let (exit, exited) = AsyncStream.makeStream(of: Int32.self)
         p.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
         try p.run()
+        let stopped = Task {
+            guard (try? await Task.sleep(for: timeout)) != nil else { return false }
+            p.terminate()
+            return true
+        }
         // Read both pipes at the same time: a full pipe would block the child otherwise.
         let outHandle = out.fileHandleForReading, errHandle = err.fileHandleForReading
         let outTask = Task.detached { outHandle.readDataToEndOfFile() }
@@ -24,6 +39,8 @@ enum Shell {
         let o = await outTask.value, e = await errTask.value
         var status: Int32 = -1
         for await s in exit { status = s }
+        stopped.cancel()
+        if await stopped.value { throw Timeout(program: URL(filePath: path).lastPathComponent) }
         return CommandResult(status: status, out: String(decoding: o, as: UTF8.self), err: String(decoding: e, as: UTF8.self))
     }
 }

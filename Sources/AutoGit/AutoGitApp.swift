@@ -213,7 +213,10 @@ final class AppModel {
                                   write: { await GitHub.write(gh, $0) }) { action, err in
             let r = action.record(passID: passID, error: err, at: Date(), dryRun: false)
             change.done.add(action, error: err)
-            log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
+            // Skips stay in the record only: they were most of the log's lines (JOB-6).
+            if case .skip = action {} else {
+                log(started, err.map { "error \(r.url?.absoluteString ?? ""): \($0)" } ?? action.line(done: true))
+            }
             guard store.write({ try $0.insert(r) }) != nil else { return false }
             refreshSummary()
             if case .merge(let pr, _) = action, err == nil {

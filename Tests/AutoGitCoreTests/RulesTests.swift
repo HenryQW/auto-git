@@ -2,20 +2,21 @@ import Foundation
 import Testing
 @testable import AutoGitCore
 
-@Test func ciGreenRules() {
-    #expect(CI.green(rollup: "SUCCESS", allowWithoutChecks: false))
-    #expect(!CI.green(rollup: "PENDING", allowWithoutChecks: true))
-    #expect(!CI.green(rollup: nil, allowWithoutChecks: false))
-    #expect(CI.green(rollup: nil, allowWithoutChecks: true))
+@Test func ciBlockRules() {
+    #expect(CI.block(rollup: "SUCCESS", allowWithoutChecks: false) == nil)
+    #expect(CI.block(rollup: "PENDING", allowWithoutChecks: true) == .ciRunning)
+    #expect(CI.block(rollup: "ERROR", allowWithoutChecks: true) == .ciFailing)
+    #expect(CI.block(rollup: nil, allowWithoutChecks: false) == .noChecks)
+    #expect(CI.block(rollup: nil, allowWithoutChecks: true) == nil)
     #expect(CIState(rollup: "ERROR") == .failing && CIState(rollup: "EXPECTED") == .pending && CIState(rollup: nil) == .none)
 }
 
 // MARK: Approve
 
-private func candidate(isDraft: Bool = false, base: String = "dev", reviews: [ApproveCandidate.Review] = [],
-                       rollup: String? = "SUCCESS", title: String = "", body: String = "") -> ApproveCandidate {
+private func candidate(isDraft: Bool = false, base: String = "dev", rollup: String? = "SUCCESS", title: String = "",
+                       body: String = "") -> ApproveCandidate {
     ApproveCandidate(number: 1, url: URL(string: "https://github.com/o/r/pull/1")!, repo: "o/r", author: "alice",
-                     isDraft: isDraft, base: base, latestReviews: reviews, rollupState: rollup, title: title, body: body)
+                     isDraft: isDraft, base: base, rollupState: rollup, title: title, body: body)
 }
 
 private var approveSettings: ApproveSettings {
@@ -54,8 +55,6 @@ private var approveSettings: ApproveSettings {
     #expect(ApproveRules.decide(candidate(isDraft: true, rollup: nil), settings: s) == nil)
     s.requireCIGreen = false
     #expect(ApproveRules.decide(candidate(rollup: "FAILURE"), settings: s) == nil)
-    let dismissed = [ApproveCandidate.Review(login: "me", state: "DISMISSED")]
-    #expect(ApproveRules.decide(candidate(reviews: dismissed), settings: approveSettings) == nil)
 }
 
 // MARK: Merge
@@ -69,7 +68,7 @@ func mergeablePR() -> PullRequest {
 
 @Test func mergeablePRMergesWithRepoDefault() {
     let pr = mergeablePR()
-    #expect(MergeRules.block(pr, settings: MergeSettings()) == nil)
+    #expect(MergeRules.blocks(pr, settings: MergeSettings()).first == nil)
     #expect(MergeRules.ghArguments(pr, settings: MergeSettings())
         == ["pr", "merge", "7", "-R", "o/r", "--squash", "--match-head-commit", "abc123"])
 }
@@ -77,48 +76,48 @@ func mergeablePR() -> PullRequest {
 @Test func eachMergeConditionAloneBlocks() {
     let s = MergeSettings()
     var pr = mergeablePR(); pr.isDraft = true
-    #expect(MergeRules.block(pr, settings: s) == .draft)
+    #expect(MergeRules.blocks(pr, settings: s).first == .draft)
     pr = mergeablePR(); pr.base = "staging"
-    #expect(MergeRules.block(pr, settings: s) == .base("staging"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .base("staging"))
     pr = mergeablePR(); pr.base = "main"
-    #expect(MergeRules.block(pr, settings: s) == .base("main"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .base("main"))
     pr = mergeablePR(); pr.rollupState = "FAILURE"
-    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    #expect(MergeRules.blocks(pr, settings: s).first == .ciFailing)
     pr = mergeablePR(); pr.rollupState = "ERROR"
-    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    #expect(MergeRules.blocks(pr, settings: s).first == .ciFailing)
     pr = mergeablePR(); pr.rollupState = "PENDING"
-    #expect(MergeRules.block(pr, settings: s) == .ciRunning)
+    #expect(MergeRules.blocks(pr, settings: s).first == .ciRunning)
     pr = mergeablePR(); pr.rollupState = "EXPECTED"
-    #expect(MergeRules.block(pr, settings: s) == .ciRunning)
+    #expect(MergeRules.blocks(pr, settings: s).first == .ciRunning)
     pr = mergeablePR(); pr.rollupState = nil
-    #expect(MergeRules.block(pr, settings: s) == .noChecks)
+    #expect(MergeRules.blocks(pr, settings: s).first == .noChecks)
     #expect([MergeBlock.ciFailing, .ciRunning, .noChecks].map(\.text) == ["CI failing", "CI running", "no checks"])
     pr = mergeablePR(); pr.reviewDecision = "REVIEW_REQUIRED"
-    #expect(MergeRules.block(pr, settings: s) == .notApproved("REVIEW_REQUIRED"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .notApproved("REVIEW_REQUIRED"))
     pr = mergeablePR(); pr.reviewDecision = nil
-    #expect(MergeRules.block(pr, settings: s) == .notApproved(nil))
+    #expect(MergeRules.blocks(pr, settings: s).first == .notApproved(nil))
     pr = mergeablePR(); pr.mergeStateStatus = "BEHIND"
-    #expect(MergeRules.block(pr, settings: s) == .mergeState("BEHIND"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .mergeState("BEHIND"))
     pr = mergeablePR(); pr.mergeStateStatus = "BLOCKED"
-    #expect(MergeRules.block(pr, settings: s) == .mergeState("BLOCKED"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .mergeState("BLOCKED"))
     pr = mergeablePR(); pr.unresolvedThreads = 2
-    #expect(MergeRules.block(pr, settings: s) == .unresolvedThreads(2))
+    #expect(MergeRules.blocks(pr, settings: s).first == .unresolvedThreads(2))
     var labelled = s; labelled.requireLabel = "ready"
-    #expect(MergeRules.block(mergeablePR(), settings: labelled) == .missingLabel("ready"))
+    #expect(MergeRules.blocks(mergeablePR(), settings: labelled).first == .missingLabel("ready"))
     pr = mergeablePR(); pr.defaultMergeMethod = "FAST_FORWARD"
-    #expect(MergeRules.block(pr, settings: s) == .unknownMethod("FAST_FORWARD"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .unknownMethod("FAST_FORWARD"))
 }
 
 @Test func mergeSettingsRelaxOnlyWhatTheyName() {
     var s = MergeSettings()
     s.allowWithoutChecks = true
     var pr = mergeablePR(); pr.rollupState = nil
-    #expect(MergeRules.block(pr, settings: s) == nil)
+    #expect(MergeRules.blocks(pr, settings: s).first == nil)
     pr.rollupState = "FAILURE"
-    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    #expect(MergeRules.blocks(pr, settings: s).first == .ciFailing)
     s.bases.append("staging")
     pr = mergeablePR(); pr.base = "staging"
-    #expect(MergeRules.block(pr, settings: s) == nil)
+    #expect(MergeRules.blocks(pr, settings: s).first == nil)
 }
 
 @Test func methodChoice() {
@@ -143,13 +142,13 @@ func mergeablePR() -> PullRequest {
     let s = MergeSettings()
     // Conflicts (red) before a missing review (grey, waiting on others).
     var pr = mergeablePR(); pr.reviewDecision = "REVIEW_REQUIRED"; pr.mergeStateStatus = "DIRTY"
-    #expect(MergeRules.block(pr, settings: s) == .mergeState("DIRTY"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .mergeState("DIRTY"))
     // Behind base (the user's move) before CI that still runs (blue).
     pr = mergeablePR(); pr.rollupState = "PENDING"; pr.mergeStateStatus = "BEHIND"
-    #expect(MergeRules.block(pr, settings: s) == .mergeState("BEHIND"))
+    #expect(MergeRules.blocks(pr, settings: s).first == .mergeState("BEHIND"))
     // Same colour: the order of the rule list decides, so CI failing stays before conflicts.
     pr = mergeablePR(); pr.rollupState = "FAILURE"; pr.mergeStateStatus = "DIRTY"
-    #expect(MergeRules.block(pr, settings: s) == .ciFailing)
+    #expect(MergeRules.blocks(pr, settings: s).first == .ciFailing)
     // BLOCKED says nothing that "needs approval" does not; alone it stays.
     pr = mergeablePR(); pr.reviewDecision = "REVIEW_REQUIRED"; pr.mergeStateStatus = "BLOCKED"
     #expect(MergeRules.blocks(pr, settings: s) == [.notApproved("REVIEW_REQUIRED")])
@@ -157,7 +156,7 @@ func mergeablePR() -> PullRequest {
     #expect(MergeRules.blocks(pr, settings: s) == [.mergeState("BLOCKED")])
     // A draft is always a draft: its row is in Drafts and shows no reason.
     pr = mergeablePR(); pr.isDraft = true; pr.mergeStateStatus = "DIRTY"
-    #expect(MergeRules.block(pr, settings: s) == .draft)
+    #expect(MergeRules.blocks(pr, settings: s).first == .draft)
 }
 
 // MARK: Skip paths

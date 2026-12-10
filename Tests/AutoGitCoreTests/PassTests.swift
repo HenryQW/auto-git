@@ -4,7 +4,7 @@ import Testing
 
 private func candidate(_ n: Int, draft: Bool = false) -> ApproveCandidate {
     ApproveCandidate(number: n, url: URL(string: "https://github.com/o/r/pull/\(n)")!, repo: "o/r", author: "alice",
-                     isDraft: draft, base: "dev", latestReviews: [], rollupState: "SUCCESS")
+                     isDraft: draft, base: "dev", rollupState: "SUCCESS")
 }
 
 private func snapshot() -> GitHubData.Snapshot {
@@ -59,7 +59,7 @@ private func config(approve: Bool = true, merge: Bool = false) -> ConfigFields {
 
 @Test func approveArgumentsUseBody() {
     let pr = ApproveCandidate(number: 5, url: URL(string: "https://github.com/o/r/pull/5")!, repo: "o/r", author: "alice", isDraft: false,
-                              base: "dev", headOid: "a1", latestReviews: [], rollupState: "SUCCESS")
+                              base: "dev", headOid: "a1", rollupState: "SUCCESS")
     let approve = ["api", "--method", "POST", "repos/o/r/pulls/5/reviews", "-f", "event=APPROVE", "-f", "commit_id=a1"]
     #expect(Pass.approveArguments(pr, body: "") == approve)
     #expect(Pass.approveArguments(pr, body: "LGTM") == approve + ["-f", "body=LGTM"])

@@ -301,7 +301,6 @@ public enum GitHubData {
             return ApproveCandidate(
                 id: n.id ?? "", number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
                 headOid: head,
-                latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },
                 rollupState: n.commits?.nodes.last?.commit.statusCheckRollup?.state,
                 title: n.title ?? "", body: n.body ?? "", updatedAt: n.updatedAt)
         }

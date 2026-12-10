@@ -68,7 +68,6 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     #expect(snap.approveCandidates.count == 1)
     #expect(c.author == "alice" && c.repo == "o/r" && c.rollupState == "SUCCESS" && c.headOid == "c0ffee")
     #expect(c.title == "Add audit log export" && c.updatedAt == Date(timeIntervalSince1970: 1796634000))
-    #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
     #expect(c.body.isEmpty)
     // A PR that the user already approved is no candidate (the search index can lag); a comment by the user is not an approval.
     let approved = theirs.replacingOccurrences(of: #""state": "COMMENTED""#, with: #""state": "APPROVED""#)
@@ -153,7 +152,7 @@ private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
 @Test func filesOfANewerHeadCommitAreLeftOut() {
     func candidate(_ id: String) -> ApproveCandidate {
         ApproveCandidate(id: id, number: 1, url: URL(string: "https://github.com/o/r/pull/1")!, repo: "o/r", author: "alice",
-                         isDraft: false, base: "dev", headOid: "a1", latestReviews: [], rollupState: "SUCCESS")
+                         isDraft: false, base: "dev", headOid: "a1", rollupState: "SUCCESS")
     }
     var snap = GitHubData.Snapshot(user: GitHubUser(login: "me", avatarURL: nil), prs: [], approveCandidates: [candidate("PR_1"), candidate("PR_2")])
     snap.addFiles(["PR_1": (["a.swift"], 1, "a1"), "PR_2": (["a.swift"], 1, "b2")])

@@ -231,7 +231,6 @@ enum Demo {
     private static func theirs(_ repo: String, _ number: Int, _ title: String, _ author: String, _ updated: Date, draft: Bool = false,
                                rollup: String? = nil) -> ApproveCandidate {
         ApproveCandidate(number: number, url: URL(string: "https://github.com/\(repo)/pull/\(number)")!, repo: repo, author: author,
-                         isDraft: draft, base: "dev", latestReviews: [],
-                         rollupState: rollup, title: title, updatedAt: updated)
+                         isDraft: draft, base: "dev", rollupState: rollup, title: title, updatedAt: updated)
     }
 }

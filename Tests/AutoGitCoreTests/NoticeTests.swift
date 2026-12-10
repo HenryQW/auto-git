@@ -35,7 +35,7 @@ private func pr(_ n: Int, rollup: String? = "SUCCESS", review: String? = "REVIEW
     var done = Notice.Done()
     done.add(.merge(pr(5), arguments: []), error: nil)
     done.add(.approve(ApproveCandidate(number: 9, url: URL(string: "https://github.com/o/r/pull/9")!, repo: "o/r", author: "bob",
-                                       isDraft: false, base: "dev", latestReviews: [], rollupState: "SUCCESS")), error: nil)
+                                       isDraft: false, base: "dev", rollupState: "SUCCESS")), error: nil)
     done.add(.close(pr(6)), error: "HTTP 502")
     done.add(.skip(url: pr(7).url, who: "merge", reason: "draft", title: "x"), error: nil)
     // No PR change: the pass's actions.

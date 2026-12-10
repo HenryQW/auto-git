@@ -1,20 +1,15 @@
 import Foundation
 
 public enum CI {
-    /// Every check finished green, on GitHub's one-field rollup state: SUCCESS counts SKIPPED and NEUTRAL checks as
-    /// green (checked against each check on live PRs, 2026-12-07). nil means the commit has no checks, which is green
-    /// only when `allowWithoutChecks` is on.
-    public static func green(rollup: String?, allowWithoutChecks: Bool) -> Bool {
-        rollup.map { $0 == "SUCCESS" } ?? allowWithoutChecks
-    }
-
-    /// Why CI is not green, or nil when it is: the same words for the approve and merge functions (MRG-3).
+    /// Why CI is not green, or nil when it is: the same words for the approve and merge functions (MRG-3). GitHub's
+    /// rollup SUCCESS counts SKIPPED and NEUTRAL checks as green (checked against each check on live PRs, 2026-12-07).
+    /// No checks is green only when `allowWithoutChecks` is on.
     public static func block(rollup: String?, allowWithoutChecks: Bool) -> MergeBlock? {
-        guard !green(rollup: rollup, allowWithoutChecks: allowWithoutChecks) else { return nil }
-        return switch rollup {
-        case nil: .noChecks
-        case "PENDING", "EXPECTED": .ciRunning
-        default: .ciFailing
+        switch CIState(rollup: rollup) {
+        case .passing: nil
+        case .none: allowWithoutChecks ? nil : .noChecks
+        case .pending: .ciRunning
+        case .failing: .ciFailing
         }
     }
 }
@@ -35,15 +30,6 @@ public enum CIState: String, Sendable {
 
 /// A teammate's PR that the approve function looks at.
 public struct ApproveCandidate: Equatable, Sendable {
-    public struct Review: Equatable, Sendable {
-        public let login: String
-        public let state: String
-        public init(login: String, state: String) {
-            self.login = login
-            self.state = state
-        }
-    }
-
     /// The GraphQL node id, for the files query; empty in tests and demo data.
     public let id: String
     public let number: Int
@@ -54,8 +40,6 @@ public struct ApproveCandidate: Equatable, Sendable {
     public let base: String
     /// The head commit that the rules check and that the approval names; empty in tests and demo data.
     public let headOid: String
-    /// Each reviewer's latest review.
-    public let latestReviews: [Review]
     /// GitHub's check rollup state; nil when the head commit has no checks.
     public let rollupState: String?
     public let title: String
@@ -67,7 +51,7 @@ public struct ApproveCandidate: Equatable, Sendable {
     public var changedFiles: Int?
 
     public init(id: String = "", number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
-                headOid: String = "", latestReviews: [Review], rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil,
+                headOid: String = "", rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil,
                 files: [String]? = nil, changedFiles: Int? = nil) {
         self.id = id
         self.files = files
@@ -79,7 +63,6 @@ public struct ApproveCandidate: Equatable, Sendable {
         self.isDraft = isDraft
         self.base = base
         self.headOid = headOid
-        self.latestReviews = latestReviews
         self.rollupState = rollupState
         self.title = title
         self.body = body
@@ -154,11 +137,6 @@ public enum MergeBlock: Equatable, Sendable {
 }
 
 public enum MergeRules {
-    /// The condition that blocks a merge and that the user must act on first, or nil when the PR can merge (D29).
-    public static func block(_ pr: PullRequest, settings s: MergeSettings) -> MergeBlock? {
-        blocks(pr, settings: s).first
-    }
-
     /// Every condition that blocks a merge; empty when the PR can merge. A draft is only `[.draft]`. Else the one the
     /// user must act on first comes first (MRG-3): a failure, then the user's move, then work in progress, then
     /// waiting on others (the colours of LST-4); with the same colour, this order: base in the merge bases; CI green;

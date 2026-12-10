@@ -61,7 +61,7 @@ private func pr(_ n: Int, draft: Bool = false, rollup: String? = "SUCCESS", revi
     c.merge.enabled = true
     c.merge.deleteBranch = true
     let candidate = ApproveCandidate(number: 5, url: URL(string: "https://github.com/acme/web/pull/5")!, repo: "acme/web", author: "bob",
-                                     isDraft: false, base: "dev", latestReviews: [], rollupState: nil, title: "Fix typo")
+                                     isDraft: false, base: "dev", rollupState: nil, title: "Fix typo")
     let plan: [Pass.Action] = [
         .approve(candidate),
         .merge(pr(1), arguments: ["pr", "merge", "1", "-R", "o/r", "--squash", "--match-head-commit", "abc"]),
@@ -130,7 +130,7 @@ private func record(_ action: Pass.Action, error: String? = nil) -> ActionRecord
     #expect(failed.rows[0].time == nil)
 
     var old = record(.approve(ApproveCandidate(number: 7, url: URL(string: "https://github.com/acme/api/pull/7")!, repo: "acme/api",
-                                               author: "alice", isDraft: false, base: "dev", latestReviews: [], rollupState: nil)))
+                                               author: "alice", isDraft: false, base: "dev", rollupState: nil)))
     old.data = nil
     let s = PRList.activity(summary(4, counts: [.approved: 1]), actions: [old], when: "x")
     #expect(s.rows[0].title == "acme/api #7" && s.rows[0].subtitle == "approved https://github.com/acme/api/pull/7 (alice)")

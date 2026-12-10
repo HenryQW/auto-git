@@ -52,6 +52,8 @@ public struct ApproveCandidate: Equatable, Sendable {
     public let author: String
     public let isDraft: Bool
     public let base: String
+    /// The head commit that the rules check and that the approval names; empty in tests and demo data.
+    public let headOid: String
     /// Each reviewer's latest review.
     public let latestReviews: [Review]
     /// GitHub's check rollup state; nil when the head commit has no checks.
@@ -65,7 +67,7 @@ public struct ApproveCandidate: Equatable, Sendable {
     public var changedFiles: Int?
 
     public init(id: String = "", number: Int, url: URL, repo: String, author: String, isDraft: Bool, base: String,
-                latestReviews: [Review], rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil,
+                headOid: String = "", latestReviews: [Review], rollupState: String?, title: String = "", body: String = "", updatedAt: Date? = nil,
                 files: [String]? = nil, changedFiles: Int? = nil) {
         self.id = id
         self.files = files
@@ -76,6 +78,7 @@ public struct ApproveCandidate: Equatable, Sendable {
         self.author = author
         self.isDraft = isDraft
         self.base = base
+        self.headOid = headOid
         self.latestReviews = latestReviews
         self.rollupState = rollupState
         self.title = title

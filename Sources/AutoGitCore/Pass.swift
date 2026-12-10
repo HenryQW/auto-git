@@ -80,9 +80,11 @@ public enum Pass {
         ["pr", "close", String(pr.number), "-R", pr.repo]
     }
 
-    /// The `gh` arguments that approve a PR.
+    /// The `gh` arguments that approve a PR at the head commit that the rules checked, so a commit pushed after the
+    /// check does not get the approval (GH-6). `gh pr review` cannot name a commit; the REST call can.
     public static func approveArguments(_ pr: ApproveCandidate, body: String) -> [String] {
-        ["pr", "review", String(pr.number), "-R", pr.repo, "--approve", "--body", body]
+        ["api", "--method", "POST", "repos/\(pr.repo)/pulls/\(pr.number)/reviews", "-f", "event=APPROVE", "-f", "commit_id=\(pr.headOid)"]
+            + (body.isEmpty ? [] : ["-f", "body=\(body)"])
     }
 
     /// When the next pass is due. Nil `last` means now.

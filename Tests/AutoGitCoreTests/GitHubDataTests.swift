@@ -19,7 +19,7 @@ private func mine(_ n: Int, updated: String, archived: Bool = false, reviews: St
 }
 
 private let theirs = """
-{"number": 3, "title": "Add audit log export", "updatedAt": "2026-12-07T09:00:00Z", "url": "https://github.com/o/r/pull/3", "isDraft": false, "baseRefName": "dev", "author": {"login": "alice"},
+{"number": 3, "title": "Add audit log export", "updatedAt": "2026-12-07T09:00:00Z", "url": "https://github.com/o/r/pull/3", "isDraft": false, "baseRefName": "dev", "headRefOid": "c0ffee", "author": {"login": "alice"},
  "repository": {"nameWithOwner": "o/r"}, "latestReviews": {"nodes": [{"author": {"login": "me"}, "state": "COMMENTED"}]},
  "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}}
 """
@@ -66,7 +66,7 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
     let snap = try GitHubData.parse(response([], search: [theirs, "{}"]))
     let c = try #require(snap.approveCandidates.first)
     #expect(snap.approveCandidates.count == 1)
-    #expect(c.author == "alice" && c.repo == "o/r" && c.rollupState == "SUCCESS")
+    #expect(c.author == "alice" && c.repo == "o/r" && c.rollupState == "SUCCESS" && c.headOid == "c0ffee")
     #expect(c.title == "Add audit log export" && c.updatedAt == Date(timeIntervalSince1970: 1796634000))
     #expect(c.latestReviews == [.init(login: "me", state: "COMMENTED")])
     #expect(c.body.isEmpty)
@@ -79,10 +79,10 @@ private func response(_ prs: [String], search: [String]? = nil) -> Data {
 
 @Test func parsesChangedFilesAndSkipsMissingPRs() throws {
     let json = Data(#"""
-    {"data": {"nodes": [{"id": "PR_1", "changedFiles": 120, "files": {"nodes": [{"path": "db/Migrations/1.sql"}]}}, null]}}
+    {"data": {"nodes": [{"id": "PR_1", "headRefOid": "a1", "changedFiles": 120, "files": {"nodes": [{"path": "db/Migrations/1.sql"}]}}, null]}}
     """#.utf8)
     let files = try GitHubData.parseFiles(json)
-    #expect(files.count == 1 && files["PR_1"]?.paths == ["db/Migrations/1.sql"] && files["PR_1"]?.count == 120)
+    #expect(files.count == 1 && files["PR_1"]?.paths == ["db/Migrations/1.sql"] && files["PR_1"]?.count == 120 && files["PR_1"]?.head == "a1")
     #expect(GitHubData.query(withApprove: true, withBodies: false).contains("id number title url"))
 }
 
@@ -148,4 +148,16 @@ private func date(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
 @Test func rerunTakesOnlyFailedRunsOfTheHeadCommit() throws {
     let json = #"[{"databaseId":1,"conclusion":"failure"},{"databaseId":2,"conclusion":"success"},{"databaseId":3,"conclusion":""},{"databaseId":4,"conclusion":"timed_out"},{"databaseId":5,"conclusion":"cancelled"},{"databaseId":6,"conclusion":"skipped"}]"#
     #expect(try Rerun.failedRuns(Data(json.utf8)) == [1, 4, 5])
+}
+
+@Test func filesOfANewerHeadCommitAreLeftOut() {
+    func candidate(_ id: String) -> ApproveCandidate {
+        ApproveCandidate(id: id, number: 1, url: URL(string: "https://github.com/o/r/pull/1")!, repo: "o/r", author: "alice",
+                         isDraft: false, base: "dev", headOid: "a1", latestReviews: [], rollupState: "SUCCESS")
+    }
+    var snap = GitHubData.Snapshot(user: GitHubUser(login: "me", avatarURL: nil), prs: [], approveCandidates: [candidate("PR_1"), candidate("PR_2")])
+    snap.addFiles(["PR_1": (["a.swift"], 1, "a1"), "PR_2": (["a.swift"], 1, "b2")])
+    #expect(snap.approveCandidates.map(\.files) == [["a.swift"], nil])
+    // A push after the search: Skip paths does not know the files, so the PR is not approved.
+    #expect(ApproveRules.pathBlock(snap.approveCandidates[1], patterns: ["db/"]) == "changed files not known")
 }

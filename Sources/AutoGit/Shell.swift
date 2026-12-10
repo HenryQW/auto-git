@@ -130,14 +130,7 @@ enum GitHub {
                 let ids = snap.approveCandidates
                     .filter { !$0.id.isEmpty && ApproveRules.decide($0, settings: others) == nil }.map(\.id)
                 for chunk in stride(from: 0, to: ids.count, by: 100).map({ Array(ids[$0..<min($0 + 100, ids.count)]) }) {
-                    let json = try await graphql(GitHubData.filesQuery, chunk.map { "ids[]=\($0)" })
-                    let files = try GitHubData.parseFiles(json)
-                    for i in snap.approveCandidates.indices {
-                        if let hit = files[snap.approveCandidates[i].id] {
-                            snap.approveCandidates[i].files = hit.paths
-                            snap.approveCandidates[i].changedFiles = hit.count
-                        }
-                    }
+                    snap.addFiles(try GitHubData.parseFiles(try await graphql(GitHubData.filesQuery, chunk.map { "ids[]=\($0)" })))
                 }
             }
             f.snapshot = snap

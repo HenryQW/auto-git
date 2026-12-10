@@ -67,6 +67,7 @@ Rules:
 - **GH-3** (user) Start and Run Now are off while gh is not found or not signed in.
 - **GH-4** One GraphQL call per pass or refresh (D19). PR bodies (for Linear keys, PRS-4) are asked in that call only at the first fetch after launch, in Dry Run and in `AutoGit --dry-run`. Other fetches ask bodies only for new or edited PRs (`lastEditedAt`), with one extra call then. Teammates' CI is the check rollup state.
 - **GH-5** (user) A PR that the user already approved is never an approve candidate: it is not planned, not shown in Dry Run or Activity and not recorded. The approve search has `-reviewed-by:@me`, so GitHub does not send the PRs that the user reviewed; a PR with a comment or a change request of the user, or with a dismissed approval, is therefore left to the user. GitHub's search index can lag, so a PR in the reply whose latest review by the user is APPROVED is dropped too (D45).
+- **GH-6** An approval names the head commit that the rules checked (`gh api --method POST repos/<repo>/pulls/<n>/reviews -f event=APPROVE -f commit_id=<sha>`, with the review body only when it is set), so a commit pushed after the check does not get it; `gh pr review` cannot name a commit. The files of Skip paths (SET-8) count only when they are of that commit; else the PR is skipped ("changed files not known"). In a repo that does not dismiss stale approvals, GitHub still counts the approval after a new push (D48).
 
 ## WIN: Auto Git window
 

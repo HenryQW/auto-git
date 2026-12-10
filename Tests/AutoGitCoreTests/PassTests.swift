@@ -58,7 +58,11 @@ private func config(approve: Bool = true, merge: Bool = false) -> ConfigFields {
 }
 
 @Test func approveArgumentsUseBody() {
-    #expect(Pass.approveArguments(candidate(5), body: "") == ["pr", "review", "5", "-R", "o/r", "--approve", "--body", ""])
+    let pr = ApproveCandidate(number: 5, url: URL(string: "https://github.com/o/r/pull/5")!, repo: "o/r", author: "alice", isDraft: false,
+                              base: "dev", headOid: "a1", latestReviews: [], rollupState: "SUCCESS")
+    let approve = ["api", "--method", "POST", "repos/o/r/pulls/5/reviews", "-f", "event=APPROVE", "-f", "commit_id=a1"]
+    #expect(Pass.approveArguments(pr, body: "") == approve)
+    #expect(Pass.approveArguments(pr, body: "LGTM") == approve + ["-f", "body=LGTM"])
 }
 
 @Test func performWritesEachActionThenStopsWhenItsRecordFails() async {

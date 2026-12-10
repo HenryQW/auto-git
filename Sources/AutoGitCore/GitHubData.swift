@@ -82,7 +82,8 @@ public enum GitHubData {
         let approve = withApprove ? """
           search(query: $q, type: ISSUE, first: 100) {
             nodes { ... on PullRequest {
-              id number title\(approveBodies ? " body" : "") url isDraft baseRefName updatedAt author { login } repository { nameWithOwner }
+              id number title\(approveBodies ? " body" : "") url isDraft baseRefName headRefOid updatedAt author { login }
+              repository { nameWithOwner }
               latestReviews(first: 100) { nodes { author { login } state } }
               commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
             } }
@@ -113,15 +114,20 @@ public enum GitHubData {
     public static let bodyQuery = "query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id lastEditedAt body } } }"
 
     /// `gh api graphql -f query=<this> -f ids[]=<id> ...`: the changed files of the approve candidates that pass every
-    /// other rule, only with Skip paths (D40). 100 PRs a call at most.
+    /// other rule, only with Skip paths (D40). 100 PRs a call at most. The head commit shows whether the files are of
+    /// the commit that the search checked.
     public static let filesQuery = """
-        query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { id changedFiles files(first: 100) { nodes { path } } } } }
+        query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest {
+          id headRefOid changedFiles files(first: 100) { nodes { path } } } } }
         """
 
-    /// Parses the reply to `filesQuery`: the listed paths and the count of changed files, by node id.
-    public static func parseFiles(_ json: Data) throws -> [String: (paths: [String], count: Int)] {
+    /// The changed files of one PR: the listed paths, the count, and the head commit that they are of.
+    public typealias Files = (paths: [String], count: Int, head: String)
+
+    /// Parses the reply to `filesQuery`, by node id.
+    public static func parseFiles(_ json: Data) throws -> [String: Files] {
         let d: Response.Nodes<Response.Files?> = try payload(json)
-        return Dictionary(d.nodes.compactMap { $0.map { ($0.id, ($0.files.nodes.map(\.path), $0.changedFiles)) } },
+        return Dictionary(d.nodes.compactMap { $0.map { ($0.id, ($0.files.nodes.map(\.path), $0.changedFiles, $0.headRefOid)) } },
                           uniquingKeysWith: { $1 })
     }
 
@@ -141,6 +147,16 @@ public enum GitHubData {
             self.approveCandidates = approveCandidates
             self.bodies = bodies
             self.missingBodies = missingBodies
+        }
+
+        /// Adds the changed files of the approve candidates. Files of another head commit (a push after the search) are
+        /// left out, so Skip paths fails closed on that PR (GH-6).
+        public mutating func addFiles(_ files: [String: Files]) {
+            for i in approveCandidates.indices {
+                guard let hit = files[approveCandidates[i].id], hit.head == approveCandidates[i].headOid else { continue }
+                approveCandidates[i].files = hit.paths
+                approveCandidates[i].changedFiles = hit.count
+            }
         }
     }
 
@@ -203,6 +219,7 @@ public enum GitHubData {
             let url: URL?
             let isDraft: Bool?
             let baseRefName: String?
+            let headRefOid: String?
             let author: Login?
             let repository: Repo?
             let latestReviews: Nodes<Review>?
@@ -220,6 +237,7 @@ public enum GitHubData {
         struct Path: Decodable { let path: String }
         struct Files: Decodable {
             let id: String
+            let headRefOid: String
             let changedFiles: Int
             let files: Nodes<Path>
         }
@@ -274,7 +292,7 @@ public enum GitHubData {
         .sorted { $0.updatedAt > $1.updatedAt }
         let candidates = (data.search?.nodes ?? []).compactMap { n -> ApproveCandidate? in
             guard let number = n.number, let url = n.url, let author = n.author?.login, let repo = n.repository,
-                  let isDraft = n.isDraft, let base = n.baseRefName else { return nil }
+                  let isDraft = n.isDraft, let base = n.baseRefName, let head = n.headRefOid else { return nil }
             // GitHub's search index can be minutes behind a new approval; the reviews in the reply are not.
             let approved = (n.latestReviews?.nodes ?? []).contains {
                 $0.state == "APPROVED" && $0.author?.login.caseInsensitiveCompare(v.login) == .orderedSame
@@ -282,6 +300,7 @@ public enum GitHubData {
             if approved { return nil }
             return ApproveCandidate(
                 id: n.id ?? "", number: number, url: url, repo: repo.nameWithOwner, author: author, isDraft: isDraft, base: base,
+                headOid: head,
                 latestReviews: (n.latestReviews?.nodes ?? []).compactMap { r in r.author.map { .init(login: $0.login, state: r.state) } },
                 rollupState: n.commits?.nodes.last?.commit.statusCheckRollup?.state,
                 title: n.title ?? "", body: n.body ?? "", updatedAt: n.updatedAt)

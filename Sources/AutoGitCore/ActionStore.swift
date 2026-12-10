@@ -75,7 +75,7 @@ extension Pass.Action {
     /// The row for this action. `error` is the failed write's text; nil means it succeeded (or a dry run).
     public func record(passID: Int64, error: String?, at: Date, dryRun: Bool) -> ActionRecord {
         let (kind, repo, number, sha, info): (ActionRecord.Kind, String?, Int?, String?, ActionInfo) = switch self {
-        case .approve(let pr): (.approve, pr.repo, pr.number, nil, ActionInfo(title: pr.title, author: pr.author))
+        case .approve(let pr): (.approve, pr.repo, pr.number, pr.headOid, ActionInfo(title: pr.title, author: pr.author))
         case .merge(let pr, _): (.merge, pr.repo, pr.number, pr.headOid, ActionInfo(title: pr.title))
         case .close(let pr): (.close, pr.repo, pr.number, pr.headOid, ActionInfo(title: pr.title))
         case .skip(let url, let who, let reason, let title):

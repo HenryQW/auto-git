@@ -1,5 +1,10 @@
 # Auto Git
 
+> **Auto Git is now a part of [Rounds](https://rounds.henry.wang).** This repository is archived and gets no more updates.
+> Install Rounds, turn on Auto Git in Settings (the General page), then quit and remove this app.
+> Your settings (`~/.config/auto-git/config.json`) and the record keep their paths, so Rounds reads them.
+> The switches in the menu and Start go back to their defaults one time.
+
 A menu bar app that automates GitHub PR chores with the `gh` CLI. While it is started, it runs a pass every 10 minutes (a setting): the approve function approves teammates' PRs that pass the rules, and the merge function (off by default) merges your own PRs when every merge condition holds. The menu has Start or Stop, Run Now, Dry Run, My PRs, Activity and Settings; each list and the settings open in one Auto Git window with a sidebar. `AutoGit --demo` shows placeholder data and uses no real data. `AutoGit --dry-run` (the executable in the bundle) prints a dry pass in a terminal.
 
 ## Requirements
